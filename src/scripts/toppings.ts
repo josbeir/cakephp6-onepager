@@ -2,7 +2,7 @@ import {
   BufferGeometry, CapsuleGeometry, Color, DoubleSide, Float32BufferAttribute,
   Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
 } from 'three';
-import type { Material } from 'three';
+import { createTopper } from './cake-topper';
 
 export const thickness = .41;
 const cap = thickness / 2;
@@ -41,12 +41,13 @@ function dripEdge(from: number, to: number, mobile: boolean) {
   return geo;
 }
 
-export function createToppings(glaze: Material, start: number, end: number, mobile: boolean) {
+export function createToppings(glaze: MeshStandardMaterial, start: number, end: number, mobile: boolean) {
   let seed = 60;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const sugar = new CapsuleGeometry(.007, .023, 1, mobile ? 4 : 5);
   const candy = new MeshStandardMaterial({ roughness: .48 });
   const syrup = glaze.clone();
+  const topper = createTopper(mobile, glaze.bumpMap);
   syrup.side = DoubleSide;
   const parts: { edge: Mesh; sprinkles: InstancedMesh }[] = [];
 
@@ -83,6 +84,7 @@ export function createToppings(glaze: Material, start: number, end: number, mobi
       sprinkles.setColorAt(i, color);
     });
     group.add(edge, sprinkles);
+    topper.addTo(group, from, to, cap);
     parts.push({ edge, sprinkles });
     return group;
   }
@@ -97,6 +99,7 @@ export function createToppings(glaze: Material, start: number, end: number, mobi
       sugar.dispose();
       candy.dispose();
       syrup.dispose();
+      topper.dispose();
     },
   };
 }

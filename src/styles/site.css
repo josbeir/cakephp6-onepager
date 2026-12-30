@@ -131,10 +131,16 @@ h2 { font-size: clamp(42px, 5vw, 78px); margin: 26px 0 44px }
   letter-spacing: -.06em;
   line-height: .96;
 }
-.headline span { display: block; width: max-content; white-space: nowrap }
-.headline span + span { margin-left: 16% }
+h2.headline span { display: block; width: max-content; white-space: nowrap }
+h2.headline span + span { margin-left: 16% }
 .announcement { font-size: clamp(18px, 1.75vw, 26px); font-weight: 350; line-height: 1.25; letter-spacing: -.025em; color: #b6b6b6; margin-bottom: 14px }
-h1.headline { font-size: min(11vw, 13svh, 134px); line-height: 1.035; margin: 0 0 18px; white-space: nowrap }
+h1.headline { position: relative; width: max-content; font-size: min(11vw, 13svh, 134px); line-height: 1.035; margin: 0 auto 18px; white-space: nowrap }
+.php-name { color: var(--brand) }
+.headline .version {
+  position: absolute; left: calc(100% + .38em); top: .36em;
+  padding: .2em .42em; border-radius: .4em; background: var(--brand); color: white;
+  font-size: clamp(14px, .235em, 30px); line-height: 1.05; font-weight: 580; letter-spacing: -.03em;
+}
 @media (max-width:960px) {
   .announcement { margin-bottom: 10px }
   h1.headline { font-size: 13.8vw; margin-bottom: 16px }
@@ -144,7 +150,7 @@ h1.headline { font-size: min(11vw, 13svh, 134px); line-height: 1.035; margin: 0 
 #native .headline span + span, #core .headline span + span, #upgrade .headline span + span { margin-left: 4% }
 @media (max-width:740px) {
   .headline { font-size: 12.6vw; margin-bottom: 48px }
-  .headline span + span { margin-left: 11% }
+  h2.headline span + span { margin-left: 11% }
   #whats-new .headline { font-size: 12vw }
   #upgrade .headline span:first-child { margin-left: 16% }
 }

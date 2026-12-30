@@ -16,6 +16,12 @@ for (const [width, height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,6
     await expect(page.locator('h1')).toBeInViewport();
     await expect(page.locator('.hero .primary')).toBeInViewport();
     await page.evaluate(() => document.fonts.ready);
+    const wordmark = await page.locator('h1').boundingBox();
+    const badge = await page.locator('h1 .version').boundingBox();
+    expect(wordmark!.x + wordmark!.width / 2).toBeCloseTo(width / 2, 0);
+    expect(badge!.x).toBeGreaterThan(wordmark!.x + wordmark!.width);
+    expect(badge!.y + badge!.height).toBeLessThan(wordmark!.y + wordmark!.height);
+    expect(badge!.x + badge!.width).toBeLessThan(width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     expect(await page.locator('h1, h2.headline span').evaluateAll(lines => lines.every(line => {
       const rect = line.getBoundingClientRect();
@@ -299,17 +305,17 @@ test.describe('hero cake interactions', () => {
     test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
     const canvas = page.locator('.webgl canvas');
     await expect(canvas).toBeVisible();
-    // Sample the opaque cake just left of the cut, clear of the ribbons.
+    // Sample the opaque cake left of the numerals, clear of the ribbons.
     const height = () => canvas.evaluate((el: HTMLCanvasElement) => {
       const gl = el.getContext('webgl2')!;
       const column = new Uint8Array(el.height * 4);
-      gl.readPixels(Math.floor(el.width * .39), 0, 1, el.height, gl.RGBA, gl.UNSIGNED_BYTE, column);
+      gl.readPixels(Math.floor(el.width * .24), 0, 1, el.height, gl.RGBA, gl.UNSIGNED_BYTE, column);
       let pixels = 0;
       for (let i = 3; i < column.length; i += 4) if (column[i] > 210) pixels++;
       return pixels * el.clientHeight / el.height;
     });
     const resting = await height();
-    expect(resting).toBeGreaterThan(220);
+    expect(resting).toBeGreaterThan(200);
     await page.mouse.move(160, 480);
     await expect.poll(height).toBeGreaterThan(resting + 10);
     await page.mouse.move(5, 30);
@@ -361,7 +367,8 @@ test.describe('hero cake interactions', () => {
     await expect(cake).toBeVisible();
     const target = await cake.evaluate(el => {
       const area = el.getBoundingClientRect();
-      return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height * .2) };
+      // Aim for the exposed red glaze in front of the 6.
+      return { x: Math.round(area.left + area.width * .395), y: Math.round(area.top + area.height * .34) };
     });
     // The sponge under the glaze is darker even at the brightest point of the lighting cycle.
     const red = () => page.locator('.stage canvas').evaluate((el: HTMLCanvasElement, {x,y}) => {
