@@ -14,9 +14,12 @@ import { createSplatters } from './splatter';
 import { createDebris } from './cake-debris';
 import { createToppings, thickness } from './toppings';
 
-const start = -.71;
-const end = 4.24;
-const level = .36;
+// In the logo, the cut runs from the front centre to 78% of the radius on the right.
+const start = -.68;
+const end = 1.5 * Math.PI;
+const tilt = Math.PI / 80;
+const restingLevel = thickness / 2 + .03;
+const level = .36; // Tier centres at the start of the explosion.
 const burstDuration = 1.38;
 const pixelsPerRadius = .433;
 
@@ -109,7 +112,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 40);
   camera.position.z = 12;
   const cake = new Group();
-  cake.rotation.set(Math.PI / 10, 0, Math.PI / 40, 'ZXY');
+  cake.rotation.set(Math.PI / 10, 0, tilt, 'ZXY');
   scene.add(cake);
   relief.wrapS = relief.wrapT = RepeatWrapping;
   relief.anisotropy = mobile ? 2 : 4;
@@ -124,25 +127,27 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   const icing = new MeshStandardMaterial({
     color: 0xffefd7, bumpMap: relief, bumpScale: 1.2, roughness: .8,
   });
-  const materials = [glaze, filling, icing];
+  // Only the upper tier has a glazed cap. The seam exposes matte buttercream.
+  const cream = icing.clone();
+  cream.roughness = .97;
+  cream.bumpScale = 1.8;
+  const upperMaterials = [glaze, filling, icing];
+  const lowerMaterials = [cream, filling, icing];
   const toppings = createToppings(glaze, start, end, mobile);
   const bevel = .017;
-  const top = new Mesh(slice(start, end, bevel, false, mobile), materials);
-  // Approximate shade under the top tier on phones without a shadow-map pass.
-  const shadedGlaze = mobile ? glaze.clone() : undefined;
-  const base = new Mesh(slice(start, end, bevel, true, mobile), [shadedGlaze ?? glaze, filling, icing]);
-  top.position.y = level;
-  base.position.y = -level;
+  const top = new Mesh(slice(start, end, bevel, false, mobile), upperMaterials);
+  const base = new Mesh(slice(start, end, bevel, true, mobile), lowerMaterials);
+  top.position.y = restingLevel;
+  base.position.y = -restingLevel;
   top.castShadow = top.receiveShadow = base.castShadow = base.receiveShadow = true;
-  top.add(toppings.decorate(start, end, false));
-  base.add(toppings.decorate(start, end, true));
+  top.add(toppings.decorate(start, end));
   cake.add(top, base);
 
   // The shock travels down through the cake. Larger pieces from the bottom
   // layer get a smaller impulse and a different fracture pattern.
   const layers = [
-    { center: level, delay: .06, cuts: [start, -.1, .65, 1.22, 1.99, 2.45, 3.13, 3.55, 3.92, end] },
-    { center: -level, delay: .21, cuts: [start, .22, 1.18, 2.02, 2.93, 3.78, end] },
+    { center: level, delay: .06, cuts: [start, -.1, .65, 1.22, 1.99, 2.45, 3.13, 3.68, 4.17, end] },
+    { center: -level, delay: .21, cuts: [start, .22, 1.18, 2.02, 2.93, 3.98, end] },
   ];
   function makePiece({ center, delay, cuts }: typeof layers[number], i: number) {
     const to = cuts[i + 1];
@@ -151,10 +156,12 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     const radial = new Vector3(Math.cos(a), 0, -Math.sin(a));
     const pivot = radial.clone().multiplyScalar(.63);
     const part = new Group();
-    const mesh = new Mesh(slice(from, to, .008, center < 0, mobile), materials);
-    const decoration = toppings.decorate(from, to, center < 0);
-    decoration.position.copy(pivot).negate();
-    part.add(decoration);
+    const mesh = new Mesh(slice(from, to, .008, center < 0, mobile), center < 0 ? lowerMaterials : upperMaterials);
+    if (center > 0) {
+      const decoration = toppings.decorate(from, to);
+      decoration.position.copy(pivot).negate();
+      part.add(decoration);
+    }
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.position.copy(pivot).negate();
     part.add(mesh);
@@ -198,10 +205,10 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   }
 
   function makeWedge(lower: boolean) {
-    return new Mesh(slice(0, .68, .01, lower, mobile).translate(-.6, 0, .2), materials);
+    return new Mesh(slice(0, .68, .01, lower, mobile).translate(-.6, 0, .2), lower ? lowerMaterials : upperMaterials);
   }
   const bites = createBites({
-    cake, camera, canvasSize, sponge, relief, start, end, level, bevel, makeWedge, tiers: [top, base], requestDraw,
+    cake, camera, canvasSize, sponge, relief, start, end, bevel, makeWedge, tiers: [top, base], requestDraw,
     button: stage.querySelector<HTMLButtonElement>('.cake-hit')!,
   });
   const key = new DirectionalLight(0xfff3ea, 2.2);
@@ -253,6 +260,22 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   let zoom = 1;
   let amplitude = 0;
   let gutter = 0;
+  let hover = 0;
+
+  function separateTiers(charge: number, frameMs: number) {
+    // Hover previews part of the lift. Scrolling takes over continuously and
+    // reaches the slice pivots before the first pieces break loose.
+    hover = charge === 1 ? 0 : MathUtils.clamp(hover + (bites.hovered ? 1 : -1) * frameMs / 420, 0, 1);
+    const preview = .68 * MathUtils.smoothstep(hover, 0, 1);
+    const lift = MathUtils.lerp(preview, 1, MathUtils.smoothstep(charge, 0, .82));
+    const height = MathUtils.lerp(restingLevel, level, lift);
+    if (top.position.y !== height) {
+      top.position.y = height;
+      base.position.y = -height;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    return hover > 0 && hover < 1;
+  }
 
   function draw(frame: Frame, frameMs: number) {
     if (frame.assembly === 1 && last?.assembly !== 1) renderer.shadowMap.needsUpdate = true;
@@ -261,7 +284,8 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     const now = performance.now();
     const phase = Math.PI * 2 * (4 * charge + 6 * charge ** 2);
     const strength = charge * (.3 + .7 * charge) * (1 - MathUtils.smoothstep(charge, .91, 1));
-    cake.rotation.z = Math.PI / 40 - Math.sin(phase * .8) * strength * .029;
+    cake.rotation.z = tilt - Math.sin(phase * .8) * strength * .029;
+    const lifting = separateTiers(charge, frameMs);
     const flying = bites.draw(progress * burstDuration <= layers[0].delay, now);
     lightGlaze(charge, assembly, now);
     const wind = ribbon.draw(phaseTime, charge, progress, assembly);
@@ -299,7 +323,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     if (assembly > 0) assemble(assembly);
     else if (cake.visible) drawCake(progress);
     renderer.render(scene, camera);
-    return flying || wind;
+    return flying || wind || lifting;
   }
 
   function assemble(progress: number) {
@@ -328,7 +352,8 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
 
     // Contact shadows disappear as the slices move away from one another.
     key.shadow.intensity = 1 - MathUtils.smoothstep(progress, .1, .24);
-    shadedGlaze?.color.copy(glaze.color).multiplyScalar(.56 + .44 * MathUtils.smoothstep(time, .06, .21));
+    // Approximate contact shade on phones without a shadow-map pass.
+    if (mobile) cream.color.copy(icing.color).multiplyScalar(.56 + .44 * MathUtils.smoothstep(time, .06, .21));
     for (const [i, { part, pivot, velocity, delay, finishes, fadeEnd }] of pieces.entries()) {
       const opacity = 1 - MathUtils.smoothstep(progress, fadeEnd - .24, fadeEnd);
       part.visible = time > delay && opacity > 0;
@@ -384,7 +409,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
       icing.dispose();
       toppings.dispose();
       filling.dispose();
-      shadedGlaze?.dispose();
+      cream.dispose();
       glaze.dispose();
       relief.dispose();
       sponge.dispose();

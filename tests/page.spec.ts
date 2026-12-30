@@ -293,6 +293,33 @@ test('moving across the hero lifts the nearest ribbon curl independently', async
 test.describe('hero cake interactions', () => {
   test.use({ hasTouch: true, viewport: {width: 390, height: 844} });
 
+  test('hover previews the tier separation and scrolling opens it reversibly', async ({page}) => {
+    await page.addInitScript(preserveScene);
+    await page.goto('/');
+    test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+    const canvas = page.locator('.webgl canvas');
+    await expect(canvas).toBeVisible();
+    // Sample the opaque cake just left of the cut, clear of the ribbons.
+    const height = () => canvas.evaluate((el: HTMLCanvasElement) => {
+      const gl = el.getContext('webgl2')!;
+      const column = new Uint8Array(el.height * 4);
+      gl.readPixels(Math.floor(el.width * .39), 0, 1, el.height, gl.RGBA, gl.UNSIGNED_BYTE, column);
+      let pixels = 0;
+      for (let i = 3; i < column.length; i += 4) if (column[i] > 210) pixels++;
+      return pixels * el.clientHeight / el.height;
+    });
+    const resting = await height();
+    expect(resting).toBeGreaterThan(240);
+    await page.mouse.move(160, 480);
+    await expect.poll(height).toBeGreaterThan(resting + 11);
+    await page.mouse.move(5, 30);
+    await expect.poll(height).toBe(resting);
+    await page.evaluate(() => scrollTo({top: 390, behavior: 'instant'}));
+    await expect.poll(height).toBeGreaterThan(resting + 16);
+    await page.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
+    await expect.poll(height).toBe(resting);
+  });
+
   test('browser bars can retract without moving the cake or stretching the canvas', async ({page}) => {
     await page.goto('/');
     test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');

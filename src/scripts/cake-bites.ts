@@ -22,13 +22,14 @@ interface Options {
   bevel: number;
   start: number;
   end: number;
-  level: number;
   button: HTMLButtonElement;
   requestDraw: () => void;
 }
 
 export function createBites(options: Options) {
-  const { cake, tiers, camera, sponge, relief, start, end, level, bevel, button, requestDraw } = options;
+  const { cake, tiers, camera, sponge, relief, start, end, bevel, button, requestDraw } = options;
+  const level = { value: tiers[0].position.y };
+  let hovered = false;
   const viewToCake = new Matrix4();
   const holes = Array.from({ length: limit * scoopsPerBite }, () => new Vector4(0, 0, 0, 0));
   const count = { value: 0 };
@@ -41,10 +42,12 @@ export function createBites(options: Options) {
       shader.uniforms.bites = { value: holes };
       shader.uniforms.biteCount = count;
       shader.uniforms.viewToCake = { value: viewToCake };
+      shader.uniforms.tierLevel = level;
       shader.fragmentShader = `
         uniform vec4 bites[${holes.length}];
         uniform int biteCount;
         uniform mat4 viewToCake;
+        uniform float tierLevel;
       ` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
         if (biteCount > 0) {
@@ -53,10 +56,11 @@ export function createBites(options: Options) {
             // The extrusion bevel extends the two cut faces beyond their radii.
             float right = dot(p.xz, vec2(${-Math.sin(start)}, ${-Math.cos(start)}));
             float left = dot(p.xz, vec2(${Math.sin(end)}, ${Math.cos(end)}));
-            if (abs(abs(p.y) - ${level}) > ${thickness / 2} || length(p.xz) > 1.0 ||
+            if (abs(abs(p.y) - tierLevel) > ${thickness / 2} || length(p.xz) > 1.0 ||
                 max(left, right) < -${bevel}) discard;
           ` : ''}
           for (int i = 0; i < biteCount; ++i) {
+            if (p.y * bites[i].y < 0.0) continue;
             vec3 d = p - bites[i].xyz;
             float radius = bites[i].w * ${wall ? '0.985' : '1.0'};
             if (dot(d, d) < radius * radius) discard;
@@ -79,7 +83,6 @@ export function createBites(options: Options) {
   const scoops = holes.map(() => {
     const mesh = new Mesh(new SphereGeometry(1, 32, 24), inside);
     mesh.visible = false;
-    cake.add(mesh);
     return mesh;
   });
 
@@ -107,7 +110,12 @@ export function createBites(options: Options) {
   }
 
   function hover(event: PointerEvent) {
-    if (event.pointerType === 'mouse') button.style.cursor = pick(event) ? 'pointer' : 'default';
+    if (event.pointerType !== 'mouse') return;
+    const hit = event.type !== 'pointerleave' && !!pick(event);
+    button.style.cursor = hit ? 'pointer' : 'default';
+    if (hovered === hit) return;
+    hovered = hit;
+    requestDraw();
   }
 
   function bite(event: MouseEvent) {
@@ -115,7 +123,7 @@ export function createBites(options: Options) {
     if (event.detail === 0) {
       // Keyboard activation targets the top face, away from the missing wedge.
       const index = next / scoopsPerBite;
-      origin.set((index % 2 ? 1 : -1) * .32, level + thickness / 2, index < 2 ? -.16 : -.51);
+      origin.set((index % 2 ? 1 : -1) * .32, tiers[0].position.y + thickness / 2, index < 2 ? -.16 : -.51);
     } else {
       const hit = pick(event);
       if (!hit?.face) return;
@@ -147,7 +155,10 @@ export function createBites(options: Options) {
 
   function scoopAt(centre: Vector3, radius: number, lower: boolean) {
     const scoop = scoops[next];
+    const tier = tiers[lower ? 1 : 0];
+    tier.add(scoop);
     scoop.position.copy(centre);
+    scoop.position.y -= tier.position.y;
     holes[next].set(centre.x, centre.y, centre.z, radius);
     scoop.scale.setScalar(radius);
     scoop.visible = true;
@@ -155,17 +166,19 @@ export function createBites(options: Options) {
     next = (next + 1) % holes.length;
     // Continue the coloured bands at their original height into the dent.
     const { position, uv } = scoop.geometry.attributes;
-    const v = (lower ? .25 : .75) + (centre.y - (lower ? -level : level)) / (2 * thickness);
+    const v = (lower ? .25 : .75) + scoop.position.y / (2 * thickness);
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, .5 + radius * (position.getX(i) + .55 * position.getZ(i)), v + radius * position.getY(i) / (2 * thickness));
     }
     uv.needsUpdate = true;
   }
   button.addEventListener('pointermove', hover);
+  button.addEventListener('pointerleave', hover);
   button.addEventListener('click', bite);
 
   function draw(intact: boolean, now: number) {
     if (button.hidden === intact) button.hidden = !intact;
+    if (!intact) hovered = false;
     if (!intact && count.value) {
       crumbs.visible = false;
       for (const chunk of chunks) chunk.visible = false;
@@ -174,6 +187,11 @@ export function createBites(options: Options) {
       for (const scoop of scoops) scoop.visible = false;
     }
     if (!count.value) return false;
+    // The dent meshes move with their tiers. The shader cuts in cake coordinates.
+    level.value = tiers[0].position.y;
+    for (let i = 0; i < count.value; i++) {
+      holes[i].y = scoops[i].position.y + scoops[i].parent!.position.y;
+    }
     cake.updateWorldMatrix(true, false);
     viewToCake.copy(cake.matrixWorld).invert().multiply(camera.matrixWorld);
     const t = Math.max(0, (now - hitTime) / 1000);
@@ -205,9 +223,11 @@ export function createBites(options: Options) {
 
   return {
     draw,
+    get hovered() { return hovered; },
     dispose() {
       button.hidden = true;
       button.removeEventListener('pointermove', hover);
+      button.removeEventListener('pointerleave', hover);
       button.removeEventListener('click', bite);
       for (const scoop of scoops) scoop.geometry.dispose();
       for (const chunk of chunks) chunk.geometry.dispose();
