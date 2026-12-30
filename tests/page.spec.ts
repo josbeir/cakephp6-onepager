@@ -228,6 +228,16 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       return count;
     });
     await expect.poll(pixels).toBeGreaterThan(10000);
+    // Sample just the outer edge, well clear of the cake and its lighting.
+    const ribbon = () => canvas.evaluate((el: HTMLCanvasElement) => {
+      const gl = el.getContext('webgl2')!;
+      const strip = new Uint8Array(el.height * 4);
+      gl.readPixels(4, 0, 1, el.height, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+      return strip.filter((_, i) => i % 4 === 3).join(',');
+    });
+    const initial = await ribbon();
+    await expect.poll(ribbon).not.toBe(initial);
+    await expect(page.locator('.ribbon')).toHaveCount(0);
     await go(.60);
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.locator('canvas')).toHaveCount(1);

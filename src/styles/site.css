@@ -44,9 +44,6 @@ main { overflow: clip }
 .hero { pointer-events: none }
 main > section:not(.hero), footer { position: relative }
 .hero::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 46% 41% at 50% 65%, #50101855, transparent 80%) }
-.ribbon { opacity: .23; background: var(--ribbon) center / 100% 100% no-repeat; position: absolute; inset: 0; z-index: -1; pointer-events: none; mask-image: linear-gradient(black 80%,transparent 99%) }
-/* The illustration belongs to the opening viewport, independent of scroll distance. */
-.hero .ribbon { top: 4svh; bottom: auto; height: 88svh; opacity: .32 }
 .hero-grid { display: grid; justify-items: center; grid-template-columns: minmax(0, 1fr); gap: clamp(46px, 6svh, 76px); padding: clamp(32px, 5svh, 68px) 0 clamp(80px, 10vw, 150px); text-align: center }
 .intro { position: relative; z-index: 1; pointer-events: auto }
 .guide-link { display: inline-flex; gap: 5px; align-items: center; color: #bfbfbf; font-size: 15px; padding: 12px 0 }
@@ -202,7 +199,6 @@ details[open] summary::after { content: '−' }
 .ending { text-align: center; padding: 100px 0 52px }
 .closing-cake { width: min(78vw, 49svh, 510px); height: auto; margin: 42px auto 0 }
 main:has(.stage.webgl) .closing-cake { visibility: hidden }
-.ending .ribbon { opacity: .14 }
 .ending .actions { justify-content: center }
 .ending p { font-weight: 350; font-size: 24px; color: #c3c2c7; letter-spacing: -.03em; text-wrap: balance }
 footer { gap: 28px; padding: 40px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); flex-wrap: wrap }

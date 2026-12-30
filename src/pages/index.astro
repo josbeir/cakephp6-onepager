@@ -71,7 +71,7 @@ const changes = [
   <script type="application/ld+json" set:html={JSON.stringify(page)}/>
   <link rel="icon" href={asset('favicon.svg')}/>
 </head>
-<body id="top" style={`--ribbon:url('${asset('ribbon.svg')}')`}>
+<body id="top">
   <a class="skip" href="#whats-new">Skip to features</a>
   <header>
     <div class="wrap topbar">
@@ -112,7 +112,6 @@ const changes = [
     </section>
     <Plugins/>
     <section class="ending">
-      <div class="ribbon"></div>
       <div class="wrap">
         <h2>CakePHP <em>{release.version}</em></h2>
         <p id="cake-message">We saved you a slice.</p>

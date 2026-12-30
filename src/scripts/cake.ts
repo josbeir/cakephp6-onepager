@@ -9,6 +9,7 @@ import {
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { createBites } from './cake-bites';
+import { createRibbon } from './ribbon';
 import { createSplatters } from './splatter';
 import { createDebris } from './cake-debris';
 import { createToppings, thickness } from './toppings';
@@ -204,12 +205,16 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
   const ambient = new HemisphereLight(0xfff7f3, 0xffe6dc, 1.14);
   scene.add(key, rim, fill, softbox, front, ambient);
 
-  // Slowly balance two fixed lights, keeping the reflections in place.
+  const ribbon = createRibbon();
+  scene.add(ribbon.group);
+
+  // Share the ambient clock. Pause it while scrolling through the explosion.
   let phaseTime = 0;
   let previousIdle = 0;
-  function lightGlaze(charge: number, now: number) {
-    if (!charge && previousIdle) phaseTime += Math.min(300, now - previousIdle) / 1000;
-    previousIdle = charge ? 0 : now;
+  function lightGlaze(charge: number, assembly: number, now: number) {
+    const idle = charge < 1 || assembly === 1;
+    if (idle && previousIdle) phaseTime += Math.min(200, now - previousIdle) / 1000;
+    previousIdle = idle ? now : 0;
     const balance = Math.sin(phaseTime * 2 * Math.PI / 26) * (1 - MathUtils.smoothstep(charge, 0, .45));
     softbox.intensity = .85 + .26 * balance;
     rim.intensity = 6 - 1.2 * balance;
@@ -229,6 +234,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
   let gutter = 0;
 
   function draw(frame: Frame, frameMs: number) {
+    if (frame.assembly === 1 && last?.assembly !== 1) renderer.shadowMap.needsUpdate = true;
     last = frame;
     const { charge, progress, center, distance, assembly, closingWidth } = frame;
     const now = performance.now();
@@ -236,7 +242,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
     const strength = charge * (.3 + .7 * charge) * (1 - MathUtils.smoothstep(charge, .91, 1));
     cake.rotation.z = Math.PI / 40 - Math.sin(phase * .8) * strength * .029;
     const flying = bites.draw(progress * burstDuration <= layers[0].delay, now);
-    lightGlaze(charge, now);
+    lightGlaze(charge, assembly, now);
     cake.visible = progress < 1 || assembly > 0;
     splatters.group.visible = splatters.draw(distance, gutter);
     if (!cake.visible && !splatters.group.visible) {
@@ -267,7 +273,8 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
       slowFrames = 0;
     }
     // The intact model can reuse its shadow map as the camera moves.
-    renderer.shadowMap.autoUpdate = (progress > 0 && progress < .24) || assembly > 0;
+    renderer.shadowMap.autoUpdate = (progress > 0 && progress < .24) || (assembly > 0 && assembly < 1);
+    ribbon.draw(phaseTime, charge, progress, assembly, renderer.getPixelRatio());
     if (assembly > 0) assemble(assembly);
     else if (cake.visible) drawCake(progress);
     renderer.render(scene, camera);
@@ -340,6 +347,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
     draw, resize,
     dispose() {
       disposed = true;
+      ribbon.dispose();
       bites.dispose();
       splatters.dispose();
       stage.classList.remove('webgl');
