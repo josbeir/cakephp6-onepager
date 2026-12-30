@@ -17,11 +17,9 @@ for (const [width, height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,6
     await expect(page.locator('.hero .primary')).toBeInViewport();
     await page.evaluate(() => document.fonts.ready);
     const wordmark = await page.locator('h1').boundingBox();
-    const badge = await page.locator('h1 .version').boundingBox();
     expect(wordmark!.x + wordmark!.width / 2).toBeCloseTo(width / 2, 0);
-    expect(badge!.x).toBeGreaterThan(wordmark!.x + wordmark!.width);
-    expect(badge!.y + badge!.height).toBeLessThan(wordmark!.y + wordmark!.height);
-    expect(badge!.x + badge!.width).toBeLessThan(width);
+    await expect(page.locator('h1')).toHaveAccessibleName('CakePHP 6.0');
+    await expect(page.locator('h1 .sr-only')).toHaveCSS('clip-path', 'inset(50%)');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     expect(await page.locator('h1, h2.headline span').evaluateAll(lines => lines.every(line => {
       const rect = line.getBoundingClientRect();
