@@ -193,6 +193,8 @@ test('the pie loader waits for the textures and falls back when one fails', asyn
   await expect(page.locator('.hero .primary')).toBeVisible();
   release();
   await expect(page.locator('.webgl canvas')).toBeVisible();
+  await expect(page.locator('.webgl canvas')).toHaveCSS('animation-name', 'scene-in');
+  await expect(page.locator('.webgl canvas')).toHaveCSS('opacity', '1');
   await expect(loader).toBeHidden();
 
   await page.route('**/sponge.webp', route => route.abort());
