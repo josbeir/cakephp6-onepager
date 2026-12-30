@@ -7,7 +7,9 @@ const { chapters, label } = Astro.props;
 ---
 <div class="walk" data-walk>
   <nav class="rail" aria-label={label}>
-    {chapters.map(c => <a href={'#'+c.id}>{c.title}</a>)}
+    <div class="rail-links">
+      {chapters.map(c => <a href={'#'+c.id}>{c.title}</a>)}
+    </div>
   </nav>
   <div class="steps">
     {chapters.map((c, i) => <article id={c.id} data-step>

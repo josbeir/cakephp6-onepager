@@ -84,7 +84,8 @@ function setupEditor(editor: HTMLElement) {
 
 function setupWalk(walk: HTMLElement) {
   const steps = Array.from(walk.querySelectorAll<HTMLElement>('[data-step]'));
-  const links = Array.from(walk.querySelectorAll<HTMLAnchorElement>('.rail a'));
+  const rail = walk.querySelector<HTMLElement>('.rail-links')!;
+  const links = Array.from(rail.querySelectorAll('a'));
   const editors = steps.map(step => step.querySelector<HTMLElement>('[data-editor]')!);
   const dock = document.createElement('div');
   dock.className = 'dock';
@@ -93,21 +94,29 @@ function setupWalk(walk: HTMLElement) {
   let active = -1;
   editors.forEach(setupEditor);
 
+  function showLink(link: HTMLAnchorElement) {
+    if (rail.scrollWidth <= rail.clientWidth) return;
+    rail.scrollTo({
+      left: link.offsetLeft - (rail.clientWidth - link.offsetWidth) / 2,
+      behavior: reduced.matches || desktop.matches ? 'instant' : 'smooth',
+    });
+  }
+
   function sync() {
-    const index = Math.max(0, steps.findLastIndex(step => step.getBoundingClientRect().top <= innerHeight * 0.5));
+    // On stacked layouts keep the current tab while its code is still in view.
+    const marker = desktop.matches ? innerHeight * .5 : rail.getBoundingClientRect().bottom + 80;
+    const index = Math.max(0, steps.findLastIndex(step => step.getBoundingClientRect().top <= marker));
     if (active === index) return;
     active = index;
     links.forEach((link, i) => {
       if (i === index) link.setAttribute('aria-current', 'step');
       else link.removeAttribute('aria-current');
     });
+    showLink(links[index]);
     if (!desktop.matches) {
       if (editors[index].getBoundingClientRect().top < innerHeight) animateChanges(editors[index]);
       return;
     }
-    const link = links[index];
-    const rail = link.parentElement!;
-    rail.scrollLeft = link.offsetLeft - (rail.clientWidth - link.clientWidth) / 2;
     editors.forEach((editor, i) => editor.hidden = i !== index);
     animateChanges(editors[index]);
   }
@@ -129,6 +138,7 @@ function setupWalk(walk: HTMLElement) {
     sync();
   }
   layout();
+  new ResizeObserver(() => showLink(links[active])).observe(rail);
   desktop.addEventListener('change', layout);
   window.addEventListener('resize', sync);
   let frame = 0;

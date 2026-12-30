@@ -1,11 +1,11 @@
 import {
   BufferGeometry, CustomBlending, Float32BufferAttribute, OneFactor, OneMinusDstAlphaFactor,
-  Points, ShaderMaterial,
+  Points, ShaderMaterial, type Vector2,
 } from 'three';
 
 // A single point cloud behind the ribbon. Seed positions once so the flecks
 // follow the same path on reverse scroll and keep their own twinkle periods.
-export function createSparkles() {
+export function createSparkles(canvasSize: Vector2) {
   const count = 220;
   const geometry = new BufferGeometry();
   const seeds = Array.from({ length: count * 3 }, () => Math.random());
@@ -62,7 +62,7 @@ export function createSparkles() {
     draw(seconds: number, scrollDepth: number) {
       time.value = seconds;
       lift.value = scrollDepth;
-      geometry.setDrawRange(0, Math.min(count, Math.ceil(innerWidth * innerHeight / 7800)));
+      geometry.setDrawRange(0, Math.min(count, Math.ceil(canvasSize.x * canvasSize.y / 7800)));
     },
     dispose() {
       material.dispose();

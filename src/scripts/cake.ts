@@ -1,7 +1,7 @@
 import {
   ExtrudeGeometry, Group, MathUtils, type Material, NoBlending,
   Mesh, MeshStandardMaterial, OrthographicCamera,
-  Scene, Shape, Vector3, WebGLRenderer, HemisphereLight, DirectionalLight,
+  Scene, Shape, Vector2, Vector3, WebGLRenderer, HemisphereLight, DirectionalLight,
   Float32BufferAttribute, MeshPhysicalMaterial, PCFShadowMap, PointLight,
   RepeatWrapping, SRGBColorSpace, Texture,
 } from 'three';
@@ -92,8 +92,9 @@ interface SceneAssets {
   sponge: HTMLImageElement;
 }
 
-export function createCake(stage: HTMLElement, requestDraw: () => void, assets: SceneAssets) {
+export function createCake(stage: HTMLElement, viewportBox: HTMLElement, requestDraw: () => void, assets: SceneAssets) {
   const { mobile } = assets;
+  const canvasSize = new Vector2();
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
@@ -200,7 +201,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void, assets: 
     return new Mesh(slice(0, .68, .01, lower, mobile).translate(-.6, 0, .2), materials);
   }
   const bites = createBites({
-    cake, camera, sponge, relief, start, end, level, bevel, makeWedge, tiers: [top, base], requestDraw,
+    cake, camera, canvasSize, sponge, relief, start, end, level, bevel, makeWedge, tiers: [top, base], requestDraw,
     button: stage.querySelector<HTMLButtonElement>('.cake-hit')!,
   });
   const key = new DirectionalLight(0xfff3ea, 2.2);
@@ -222,8 +223,8 @@ export function createCake(stage: HTMLElement, requestDraw: () => void, assets: 
   const ambient = new HemisphereLight(0xfff7f3, 0xffe6dc, 1.14);
   scene.add(key, rim, fill, softbox, front, ambient);
 
-  const ribbon = createRibbon(requestDraw);
-  const sparkles = createSparkles();
+  const ribbon = createRibbon(requestDraw, canvasSize);
+  const sparkles = createSparkles(canvasSize);
   scene.add(ribbon.group, sparkles.points);
 
   // Share the ambient clock. Pause it while scrolling through the explosion.
@@ -266,7 +267,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void, assets: 
     const wind = ribbon.draw(phaseTime, charge, progress, assembly);
     cake.visible = progress < 1 || assembly > 0;
     if (distance >= 0 && !splatters) {
-      splatters = createSplatters(sponge, makeWedge);
+      splatters = createSplatters(sponge, makeWedge, canvasSize);
       scene.add(splatters.group);
     }
     if (splatters) splatters.group.visible = splatters.draw(distance, gutter);
@@ -275,10 +276,10 @@ export function createCake(stage: HTMLElement, requestDraw: () => void, assets: 
     const dy = Math.sin(phase * 1.4) * amplitude * strength * .48;
     const pixels = assembly > 0 ? closingWidth * pixelsPerRadius
       : radius * MathUtils.lerp(1, zoom, MathUtils.smoothstep(charge, 0, 1));
-    camera.left = -(innerWidth / 2 + dx) / pixels;
-    camera.right = camera.left + innerWidth / pixels;
+    camera.left = -(canvasSize.x / 2 + dx) / pixels;
+    camera.right = camera.left + canvasSize.x / pixels;
     camera.top = (center + dy) / pixels;
-    camera.bottom = camera.top - innerHeight / pixels;
+    camera.bottom = camera.top - canvasSize.y / pixels;
     camera.updateProjectionMatrix();
     // Model impacts in screen pixels on a plane between the cake and camera.
     splatters?.group.position.set(camera.left, camera.top, 7);
@@ -348,16 +349,17 @@ export function createCake(stage: HTMLElement, requestDraw: () => void, assets: 
   function resize(margin = gutter) {
     gutter = margin;
     radius = stage.clientWidth * pixelsPerRadius;
-    zoom = Math.min(1, innerHeight * .72 / stage.offsetHeight);
+    zoom = Math.min(1, viewportBox.clientHeight * .72 / stage.offsetHeight);
     amplitude = Math.min(9, stage.offsetWidth * .012);
-    const area = innerWidth * innerHeight;
+    canvasSize.set(canvas.clientWidth, canvas.clientHeight);
+    const area = canvasSize.x * canvasSize.y;
     fullRatio = Math.min(mobile ? 1.35 : 1.5, devicePixelRatio, Math.sqrt((mobile ? 540_000 : 1_600_000) / area));
     motionRatio = Math.min(fullRatio, Math.sqrt((mobile ? 260_000 : 420_000) / area));
     renderer.setPixelRatio(fullRatio);
-    renderer.setSize(innerWidth, innerHeight, false);
+    renderer.setSize(canvasSize.x, canvasSize.y, false);
     renderer.shadowMap.needsUpdate = true;
   }
-  stage.prepend(canvas);
+  viewportBox.append(canvas);
   canvas.addEventListener('webglcontextlost', () => stage.classList.replace('webgl', 'unavailable'));
   canvas.addEventListener('webglcontextrestored', () => {
     resize();

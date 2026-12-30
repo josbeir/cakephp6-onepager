@@ -15,6 +15,7 @@ interface Options {
   cake: Group;
   tiers: Mesh[];
   camera: OrthographicCamera;
+  canvasSize: Vector2;
   sponge: Texture;
   relief: Texture;
   makeWedge: (lower: boolean) => Mesh;
@@ -100,7 +101,7 @@ export function createBites(options: Options) {
   let next = 0;
 
   function pick(event: MouseEvent) {
-    pointer.set(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2);
+    pointer.set(event.clientX / options.canvasSize.x * 2 - 1, 1 - event.clientY / options.canvasSize.y * 2);
     ray.setFromCamera(pointer, camera);
     return ray.intersectObjects(tiers, false)[0];
   }

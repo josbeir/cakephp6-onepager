@@ -92,9 +92,11 @@ main:has(.stage.unavailable) { --cake-image: var(--poster) }
 }
 @keyframes scene-in { from { opacity: 0 } to { opacity: 1 } }
 .stage::before { content: ''; position: absolute; inset: -18%; background: radial-gradient(ellipse, #be142840, transparent 70%) }
-.stage canvas {
-  position: fixed; inset: 0; width: 100%; height: 100%; visibility: hidden; pointer-events: none;
-}
+/* Pin the cake using the smaller viewport. Draw through the area revealed
+   by collapsing browser controls without resizing the scene mid-scroll. */
+.scene-viewport, .stage canvas { position: fixed; inset: 0 0 auto; width: 100%; height: 100vh; pointer-events: none }
+.scene-viewport { height: 100svh }
+.stage canvas { height: 100lvh; visibility: hidden }
 .stage.webgl canvas { visibility: visible }
 .cake-hit { display: none }
 .stage.webgl .cake-hit {
@@ -150,9 +152,14 @@ h1.headline { font-size: min(11vw, 13svh, 134px); line-height: 1.035; margin: 0 
 h3 { font-size: clamp(30px, 3vw, 48px) }
 .section p { font-size: 18px; font-weight: 370; color: #b7b7b7; max-width: 56ch; line-height: 1.6; margin-bottom: 24px }
 .section .note, .section details p { font-size: 16px; color: var(--muted) }
-.rail { margin-top: 64px; display: flex; align-items: center; gap: 26px; border-bottom: 1px solid var(--line); overflow-x: auto; background-color: #181517f5; scrollbar-width: thin; z-index: 3 }
+.rail { margin-top: 64px; border-bottom: 1px solid var(--line); background-color: var(--bg); z-index: 3 }
+.ready .rail { position: sticky; top: var(--bar) }
+.rail-links { position: relative; display: flex; gap: 26px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin }
 .rail a { padding: 16px 0; flex-shrink: 0; color: #aaa9af; font-size: 14px; font-weight: 400; border-bottom: 2px solid transparent }
-.rail a[aria-current], .rail a:hover { color: white; border-color: var(--brand) }
+.rail a[aria-current] { color: white; border-color: var(--brand) }
+@media (hover: hover) {
+  .rail a:hover { color: white; border-color: var(--brand) }
+}
 .rail a:focus-visible { outline-offset: -3px }
 .steps article, .split { display: grid; grid-template-columns: 38% minmax(0, 1fr); align-items: center; gap: 7% }
 .steps article { padding: 58px 0; scroll-margin-top: 62px }
@@ -227,7 +234,6 @@ details[open] summary::after { content: '−' }
 footer { gap: 28px; padding: 40px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); flex-wrap: wrap }
 footer a:first-child { margin-right: auto }
 @media(min-width: 961px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
-  .ready .rail { position: sticky; top: var(--bar) }
   .ready .steps { display: grid; grid-template-columns: 38% minmax(0, 1fr); gap: 7% }
   .ready .steps article { display: flex; padding: 45px 0; min-height: 68vh; scroll-margin-top: 85px }
   .ready .dock { position: sticky; align-self: start; top: calc(50vh - 163px); padding: 24px 0 }
@@ -246,11 +252,18 @@ footer a:first-child { margin-right: auto }
   :root { --bar: 58px }
   .topbar { gap: 19px; font-size: 13px }
   .steps article, .split { grid-template-columns: 1fr; gap: 28px }
-  .steps article { padding: 40px 0; scroll-margin-top: 0 }
+  .steps article { padding: 40px 0; scroll-margin-top: 24px }
   .story h3 { margin: 12px 0 16px }
   footer { gap: 20px }
-  .rail { flex-wrap: wrap; gap: 6px 20px; padding-bottom: 15px }
-  .rail a { padding-block: 8px }
+  .rail { margin-inline: -5vw }
+  .rail-links {
+    gap: 22px; padding-inline: 5vw; scroll-padding-inline: 5vw;
+    scrollbar-width: none; white-space: nowrap;
+    mask-image: linear-gradient(to right, transparent, black 5vw, black calc(100% - 5vw), transparent);
+  }
+  .rail-links::-webkit-scrollbar { display: none }
+  .rail a { display: flex; align-items: center; min-height: 45px; padding-block: 8px; font-size: 13px }
+  .steps :focus-visible { scroll-margin-top: 46px }
 }
 @media(max-width:740px) {
   .topbar { gap: 16px }

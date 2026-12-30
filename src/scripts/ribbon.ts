@@ -46,7 +46,7 @@ const curve = (points: Vector3[]) =>
 const path = curve(stations.map(([x, y, , , light]) => new Vector3(x, y, light)));
 const widths = curve(stations.map(([, , x, y]) => new Vector3(x, y, 0)));
 
-export function createRibbon(requestDraw: () => void) {
+export function createRibbon(requestDraw: () => void, canvasSize: Vector2) {
   const group = new Group();
   const geometry = new PlaneGeometry(1, 1, segments, 1);
   const position = geometry.getAttribute('position');
@@ -143,7 +143,7 @@ export function createRibbon(requestDraw: () => void) {
     const dt = MathUtils.clamp(seconds - previous, 0, .1);
     previous = seconds;
     opacity.value = fade + .53 * MathUtils.smoothstep(assembly, 0, 1);
-    const w = innerWidth, h = innerHeight;
+    const { x: w, y: h } = canvasSize;
     const portrait = Math.max(MathUtils.smoothstep(h / w, .86, 1.42), 1 - MathUtils.smoothstep(w, 700, 1000));
     const inset = w <= 960 ? .075 * MathUtils.smoothstep(w, 460, 750) : 0;
     const size = Math.min(w, h * 1.5);

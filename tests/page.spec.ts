@@ -45,6 +45,32 @@ test('anchor navigation respects the motion preference and sticky header', async
     .toBeGreaterThanOrEqual(await page.locator('header').evaluate(el => el.getBoundingClientRect().bottom));
 });
 
+test('mobile section links stick in one row and follow the current example', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 740});
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveClass(/ready/);
+  const header = await page.locator('header').evaluate(el => el.getBoundingClientRect().bottom);
+  for (const id of ['routing', 'commands', 'validation', 'hooks', 'nodiscard']) {
+    await page.locator('#' + id).evaluate(el => {
+      el.scrollIntoView();
+      scrollBy(0, 150);
+    });
+    const link = page.locator(`.rail a[href="#${id}"]`);
+    await expect(link).toHaveAttribute('aria-current', 'step');
+    await expect(link).toBeInViewport({ratio: 1});
+    const row = await link.evaluate(el => {
+      const rect = el.closest('nav')!.getBoundingClientRect();
+      return { top: rect.top, height: rect.height };
+    });
+    expect(row.top).toBe(header);
+    expect(row.height).toBeLessThanOrEqual(48);
+  }
+  await page.locator('.rail a[href="#nodiscard"]').click();
+  await expect.poll(() => page.locator('#nodiscard').evaluate(el => el.getBoundingClientRect().top))
+    .toBeCloseTo(header + 46, 0);
+});
+
 test('scrolling updates the editor, preserves comparisons and handles reverse navigation', async ({page}) => {
   await page.goto('/#routing');
   const routing = page.locator('[data-for="routing"]');
@@ -266,6 +292,39 @@ test('moving across the hero lifts the nearest ribbon curl independently', async
 
 test.describe('hero cake interactions', () => {
   test.use({ hasTouch: true, viewport: {width: 390, height: 844} });
+
+  test('browser bars can retract without moving the cake or stretching the canvas', async ({page}) => {
+    await page.goto('/');
+    test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+    const canvas = page.locator('.webgl canvas');
+    await expect(canvas).toBeVisible();
+    // Headless Chromium has no toolbar. Keep the hero's svh and lvh dimensions
+    // fixed while changing just the visible height by 100 CSS pixels.
+    const sizes = await page.addStyleTag({ content: `
+      .scene-viewport { height: 744px }
+      .stage canvas { height: 844px }
+      .ready .cake-track { height: calc(744px * 1.74) }
+      .hero-grid { padding-top: calc(744px * .05); gap: 46px }
+    ` });
+    await page.setViewportSize({width: 390, height: 744});
+    await page.evaluate(() => scrollTo({top: 260, behavior: 'instant'}));
+    const stage = page.locator('.stage');
+    const center = () => stage.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    await expect.poll(center).toBeCloseTo(744 * .54, 0);
+    const pinned = await center();
+    const aspect = () => canvas.evaluate((el: HTMLCanvasElement) => el.width / el.height);
+    await expect.poll(aspect).toBeCloseTo(390 / 844, 2);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await center()).toBe(pinned);
+    expect(await aspect()).toBeCloseTo(390 / 844, 2);
+    await sizes.evaluate(el => el.parentNode!.removeChild(el));
+    await page.setViewportSize({width: 844, height: 390});
+    await expect.poll(aspect).toBeCloseTo(844 / 390, 2);
+  });
 
   test('a tap leaves a bite until the cake explodes', async ({page}) => {
     await page.addInitScript(preserveScene);

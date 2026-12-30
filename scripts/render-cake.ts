@@ -19,7 +19,7 @@ try {
   await canvas.waitFor();
   const data = await canvas.evaluate((source: HTMLCanvasElement) => {
     const output = document.createElement('canvas');
-    const stage = source.parentElement!;
+    const stage = source.closest<HTMLElement>('.stage')!;
     output.width = 1200;
     output.height = Math.round(output.width / 1.21);
     const rect = stage.getBoundingClientRect();

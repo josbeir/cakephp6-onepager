@@ -12,6 +12,7 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 export function setupCakeScroll(hero: HTMLElement) {
   const heading = document.querySelector<HTMLElement>('#whats-new .headline')!;
   const stage = hero.querySelector<HTMLElement>('.stage')!;
+  const viewportBox = stage.querySelector<HTMLElement>('.scene-viewport')!;
   const closing = document.querySelector<HTMLElement>('.closing-cake')!;
   const toggle = document.querySelector<HTMLButtonElement>('#splat-toggle')!;
   const key = 'cakephp-6:splatters';
@@ -19,6 +20,7 @@ export function setupCakeScroll(hero: HTMLElement) {
   try { enabled = localStorage.getItem(key) !== 'off'; } catch { /* Storage is optional. */ }
   let cake: ReturnType<typeof import('./cake').createCake>;
   const controller = new AbortController();
+  let viewport = 0;
   let startCenter = 0;
   let burstAt = 0;
   let travel = 0;
@@ -30,7 +32,7 @@ export function setupCakeScroll(hero: HTMLElement) {
 
   function measure() {
     position = Math.max(0, scrollY);
-    const viewport = innerHeight;
+    viewport = viewportBox.clientHeight;
     const title = heading.getBoundingClientRect().top + scrollY;
     const track = stage.parentElement!.getBoundingClientRect();
     startCenter = track.top + scrollY + stage.offsetHeight / 2;
@@ -56,12 +58,12 @@ export function setupCakeScroll(hero: HTMLElement) {
     const delta = Math.min(50, Math.max(1, now - previousTime));
     previousTime = now;
     // Smooth wheel steps, but don't play through the page on an anchor jump.
-    if (Math.abs(position - y) > innerHeight * 1.5) position = y;
+    if (Math.abs(position - y) > viewport * 1.5) position = y;
     position += (y - position) * (1 - Math.exp(-delta / 82));
     if (Math.abs(position - y) < .35) position = y;
     const charge = clamp(position / burstAt);
     const progress = clamp((position - burstAt) / travel);
-    let center = Math.max(startCenter - position, Math.min(startCenter, innerHeight * .54));
+    let center = Math.max(startCenter - position, Math.min(startCenter, viewport * .54));
     let assembly = 0;
     let closingWidth = 0;
     // Measure the closing artwork live because expanded examples and
@@ -69,14 +71,14 @@ export function setupCakeScroll(hero: HTMLElement) {
     if (progress === 1) {
       const rect = closing.getBoundingClientRect();
       const top = rect.top + y - position;
-      assembly = clamp((innerHeight - top + rect.height * .18) / rect.height);
+      assembly = clamp((viewport - top + rect.height * .18) / rect.height);
       center = top + rect.height / 2;
       closingWidth = rect.width;
     }
-    const distance = (position - burstAt - travel * .22) / innerHeight;
+    const distance = (position - burstAt - travel * .22) / viewport;
     const flying = cake?.draw({
       charge, progress, center, assembly, closingWidth,
-      scrollDepth: position / innerHeight,
+      scrollDepth: position / viewport,
       distance: enabled ? distance : -1,
     }, delta);
     if (!cake) stage.style.setProperty('--scatter', String(clamp(progress * 1.55)));
@@ -106,7 +108,7 @@ export function setupCakeScroll(hero: HTMLElement) {
         loadTexture(prefix + 'sponge.webp'),
       ]);
       if (signal.aborted) return;
-      cake = createCake(stage, requestDraw, { mobile, glaze, sponge });
+      cake = createCake(stage, viewportBox, requestDraw, { mobile, glaze, sponge });
       if (!cake) return;
       measure();
       // Reveal the canvas only after the first fully textured frame.
@@ -134,10 +136,10 @@ export function setupCakeScroll(hero: HTMLElement) {
   void loadScene();
   const observer = new ResizeObserver(measure);
   observer.observe(hero);
+  observer.observe(viewportBox);
   const pageSize = new ResizeObserver(requestDraw);
   pageSize.observe(document.body);
   document.addEventListener('visibilitychange', requestDraw);
-  window.addEventListener('resize', measure);
   window.addEventListener('scroll', requestDraw, { passive: true });
   measure();
   return () => {
@@ -148,7 +150,6 @@ export function setupCakeScroll(hero: HTMLElement) {
     clearTimeout(idleTimer);
     cancelAnimationFrame(frame);
     document.removeEventListener('visibilitychange', requestDraw);
-    window.removeEventListener('resize', measure);
     window.removeEventListener('scroll', requestDraw);
     observer.disconnect();
     pageSize.disconnect();

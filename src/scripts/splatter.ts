@@ -1,7 +1,7 @@
 import {
   BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh,
   MathUtils, Mesh, MeshStandardMaterial, NoBlending, Object3D, SphereGeometry,
-  type Texture,
+  type Texture, type Vector2,
 } from 'three';
 
 const { smoothstep, randFloat } = MathUtils;
@@ -67,14 +67,14 @@ function impact(sponge: Texture, lower: boolean, wedge: Mesh) {
     material.blending = NoBlending;
   }
 
-  function draw(t: number, x: number, y: number, size: number, angle: number) {
+  function draw(t: number, x: number, y: number, size: number, angle: number, left: boolean) {
     group.visible = t > 0 && t < 1;
     if (!group.visible) return;
     const flight = 1 - smoothstep(t, 0, .19);
     const spread = 1 - (1 - smoothstep(t, .17, .32)) ** 2;
     const slide = smoothstep(t, .28, 1);
     const opacity = 1 - smoothstep(t, .65, 1);
-    const direction = x < innerWidth / 2 ? 1 : -1;
+    const direction = left ? 1 : -1;
     group.position.set(x + direction * size * 1.4 * flight,
       -y + size * (Math.sin(flight * Math.PI) - .55 * slide), 0);
     group.scale.setScalar(size);
@@ -111,7 +111,7 @@ function impact(sponge: Texture, lower: boolean, wedge: Mesh) {
   };
 }
 
-export function createSplatters(sponge: Texture, makeWedge: (lower: boolean) => Mesh) {
+export function createSplatters(sponge: Texture, makeWedge: (lower: boolean) => Mesh, canvasSize: Vector2) {
   const group = new Group();
   const pool = [true, false, true].map(lower => impact(sponge, lower, makeWedge(lower)));
   group.add(...pool.map(p => p.group));
@@ -140,12 +140,12 @@ export function createSplatters(sponge: Texture, makeWedge: (lower: boolean) => 
     const burst = throws.findLast(item => item.start <= distance)!;
     const age = distance - burst.start;
     // Keep the frosting inside the actual page margins on wide layouts.
-    const size = Math.min(54, innerWidth * .028, Math.max(12, gutter * .245));
+    const size = Math.min(54, canvasSize.x * .028, Math.max(12, gutter * .245));
     for (const [i, piece] of pool.entries()) {
       const hit = burst.hits[i];
       if (!hit) { piece.group.visible = false; continue; }
       const x = gutter * hit.inset;
-      piece.draw(age - hit.delay, hit.left ? x : innerWidth - x, hit.top * innerHeight, size * hit.size, hit.angle);
+      piece.draw(age - hit.delay, hit.left ? x : canvasSize.x - x, hit.top * canvasSize.y, size * hit.size, hit.angle, hit.left);
     }
     return pool.some(piece => piece.group.visible);
   }
