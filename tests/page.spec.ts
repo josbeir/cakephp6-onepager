@@ -163,6 +163,38 @@ function preserveScene() {
   } as typeof get;
 }
 
+test('moving across the hero lifts the nearest ribbon curl independently', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.addInitScript(preserveScene);
+  await page.goto('/');
+  test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+  const canvas = page.locator('.stage.webgl canvas');
+  await expect(canvas).toBeVisible();
+  // Measure the solid fabric, excluding the translucent shadow on each side.
+  const heights = () => canvas.evaluate((el: HTMLCanvasElement) => {
+    const gl = el.getContext('webgl2')!;
+    const data = new Uint8Array(el.height * 4);
+    return [4, el.width - 5].map(x => {
+      gl.readPixels(x, 0, 1, el.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      let total = 0, count = 0;
+      for (let i = 0; i < el.height; i++) {
+        if (data[i * 4 + 3] > 220) { total += i; count++; }
+      }
+      return total / count;
+    });
+  });
+  await page.mouse.move(600, 380);
+  const [left, right] = await heights();
+  await page.mouse.move(55, 400);
+  await expect.poll(async () => (await heights())[0]).toBeGreaterThan(left + 18);
+  const [raisedLeft, restingRight] = await heights();
+  await page.mouse.move(1160, 340);
+  await expect.poll(async () => {
+    const [loweredLeft, raisedRight] = await heights();
+    return loweredLeft < raisedLeft - 12 && raisedRight > Math.max(right, restingRight) + 18;
+  }).toBe(true);
+});
+
 test.describe('hero cake interactions', () => {
   test.use({ hasTouch: true, viewport: {width: 390, height: 844} });
 

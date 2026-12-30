@@ -6,7 +6,7 @@
 }
 :root {
   color-scheme: dark;
-  --bg: #050505;
+  --bg: #181517;
   --brand: #d33c43;
   --accent: #ff6268;
   --line: #ffffff20;
@@ -30,7 +30,7 @@ button:disabled { opacity: .7; cursor: wait }
 .wrap { width: min(82%, 1180px); margin-inline: auto }
 .skip { position: fixed; top: -90px; left: 10px; background: white; color: black; z-index: 20; padding: 1em }
 .skip:focus { top: 8px }
-header { position: sticky; top: 0; background: #050505ed; backdrop-filter: blur(16px); z-index: 10 }
+header { position: sticky; top: 0; background: #181517ed; backdrop-filter: blur(16px); z-index: 10 }
 .topbar, #nav, #nav a, .git, footer, .actions, .button, .bar, .filename, .tag, .text-link, .small-button { display: flex; align-items: center }
 .topbar { height: var(--bar); gap: 22px; font-size: 13px; font-weight: 400 }
 #nav { margin-left: auto; gap: 23px; color: var(--muted) }
@@ -126,7 +126,7 @@ h1.headline { font-size: min(11vw, 13svh, 134px); line-height: 1.035; margin: 0 
 h3 { font-size: clamp(30px, 3vw, 48px) }
 .section p { font-size: 18px; font-weight: 370; color: #b7b7b7; max-width: 56ch; line-height: 1.6; margin-bottom: 24px }
 .section .note, .section details p { font-size: 16px; color: var(--muted) }
-.rail { margin-top: 64px; display: flex; align-items: center; gap: 26px; border-bottom: 1px solid var(--line); overflow-x: auto; background-color: #050505f5; scrollbar-width: thin; z-index: 3 }
+.rail { margin-top: 64px; display: flex; align-items: center; gap: 26px; border-bottom: 1px solid var(--line); overflow-x: auto; background-color: #181517f5; scrollbar-width: thin; z-index: 3 }
 .rail a { padding: 16px 0; flex-shrink: 0; color: #aaa9af; font-size: 14px; font-weight: 400; border-bottom: 2px solid transparent }
 .rail a[aria-current], .rail a:hover { color: white; border-color: var(--brand) }
 .rail a:focus-visible { outline-offset: -3px }

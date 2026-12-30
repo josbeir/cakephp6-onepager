@@ -205,7 +205,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
   const ambient = new HemisphereLight(0xfff7f3, 0xffe6dc, 1.14);
   scene.add(key, rim, fill, softbox, front, ambient);
 
-  const ribbon = createRibbon();
+  const ribbon = createRibbon(requestDraw);
   scene.add(ribbon.group);
 
   // Share the ambient clock. Pause it while scrolling through the explosion.
@@ -243,6 +243,7 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
     cake.rotation.z = Math.PI / 40 - Math.sin(phase * .8) * strength * .029;
     const flying = bites.draw(progress * burstDuration <= layers[0].delay, now);
     lightGlaze(charge, assembly, now);
+    const wind = ribbon.draw(phaseTime, charge, progress, assembly);
     cake.visible = progress < 1 || assembly > 0;
     splatters.group.visible = splatters.draw(distance, gutter);
     if (!cake.visible && !splatters.group.visible) {
@@ -274,11 +275,10 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
     }
     // The intact model can reuse its shadow map as the camera moves.
     renderer.shadowMap.autoUpdate = (progress > 0 && progress < .24) || (assembly > 0 && assembly < 1);
-    ribbon.draw(phaseTime, charge, progress, assembly, renderer.getPixelRatio());
     if (assembly > 0) assemble(assembly);
     else if (cake.visible) drawCake(progress);
     renderer.render(scene, camera);
-    return flying;
+    return flying || wind;
   }
 
   function assemble(progress: number) {
