@@ -16,6 +16,9 @@
   font: 16px/1.5 'Inter Variable', system-ui, sans-serif;
   scroll-padding-top: calc(var(--bar) + 22px);
 }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth }
+}
 * { box-sizing: border-box }
 body, h1, h2, h3, p, pre { margin: 0 }
 body { background: var(--bg); color: #f5f5f5; -webkit-font-smoothing: antialiased }
@@ -61,13 +64,11 @@ em { color: #ec444d; font-style: normal }
 /* The static rendering remains in place until the first WebGL frame. */
 .cake-track { --width: min(96vw, 60vw + 180px, 920px); width: var(--width) }
 .stage { width: var(--width); aspect-ratio: 1.21; position: relative; pointer-events: none }
-@media (prefers-reduced-motion: no-preference) {
-  .ready .cake-track { height: max(174svh, var(--width) / 1.21) }
-  .ready .stage { position: sticky; top: var(--pin-top, 0px) }
-}
 .cake { position: absolute; inset: 0; width: 100%; height: auto }
 .cake-loader { display: none }
 @media (prefers-reduced-motion: no-preference) {
+  .ready .cake-track { height: max(174svh, var(--width) / 1.21) }
+  .ready .stage { position: sticky; top: var(--pin-top, 0px) }
   .stage[aria-busy="true"] .cake { visibility: hidden }
   .stage[aria-busy="true"] .cake-loader {
     display: block; position: absolute; top: min(17svh, 42%); left: 50%; translate: -50% -50%;
@@ -295,6 +296,8 @@ footer a:first-child { margin-right: auto }
   .intro .actions { flex-wrap: nowrap }
 }
 @media(prefers-reduced-motion: reduce) {
+  /* ScrollTrigger can leave an inline smooth setting after a preference change. */
+  html { scroll-behavior: auto !important }
   *, *::before, *::after { transition: none!important; animation: none!important }
 }
 

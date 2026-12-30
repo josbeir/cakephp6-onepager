@@ -10,6 +10,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { createBites } from './cake-bites';
 import { createRibbon } from './ribbon';
+import { createSparkles } from './sparkles';
 import { createSplatters } from './splatter';
 import { createDebris } from './cake-debris';
 import { createToppings, thickness } from './toppings';
@@ -81,6 +82,7 @@ type Frame = {
   progress: number;
   center: number;
   distance: number;
+  scrollDepth: number;
   assembly: number;
   closingWidth: number;
 };
@@ -202,7 +204,8 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
   scene.add(key, rim, fill, softbox, front, ambient);
 
   const ribbon = createRibbon(requestDraw);
-  scene.add(ribbon.group);
+  const sparkles = createSparkles();
+  scene.add(ribbon.group, sparkles.points);
 
   // Share the ambient clock. Pause it while scrolling through the explosion.
   let phaseTime = 0;
@@ -227,7 +230,6 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
   let fullRatio = 1;
   let motionRatio = 1;
   let slowFrames = 0;
-  let empty = false;
   let radius = 1;
   let zoom = 1;
   let amplitude = 0;
@@ -246,12 +248,7 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     const wind = ribbon.draw(phaseTime, charge, progress, assembly);
     cake.visible = progress < 1 || assembly > 0;
     splatters.group.visible = splatters.draw(distance, gutter);
-    if (!cake.visible && !splatters.group.visible) {
-      if (!empty) renderer.clear();
-      empty = true;
-      return;
-    }
-    empty = false;
+    sparkles.draw(phaseTime, frame.scrollDepth);
     const dx = Math.sin(phase) * amplitude * strength;
     const dy = Math.sin(phase * 1.4) * amplitude * strength * .48;
     const pixels = assembly > 0 ? closingWidth * pixelsPerRadius
@@ -347,6 +344,7 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     draw, resize,
     dispose() {
       ribbon.dispose();
+      sparkles.dispose();
       bites.dispose();
       splatters.dispose();
       stage.classList.remove('webgl');

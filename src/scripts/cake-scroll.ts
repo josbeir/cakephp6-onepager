@@ -64,7 +64,11 @@ export function setupCakeScroll(hero: HTMLElement) {
       closingWidth = rect.width;
     }
     const distance = (position - burstAt - travel * .22) / innerHeight;
-    const flying = cake?.draw({ charge, progress, center, assembly, closingWidth, distance: enabled ? distance : -1 }, delta);
+    const flying = cake?.draw({
+      charge, progress, center, assembly, closingWidth,
+      scrollDepth: position / innerHeight,
+      distance: enabled ? distance : -1,
+    }, delta);
     if (!cake) stage.style.setProperty('--scatter', String(clamp(progress * 1.55)));
     if (position !== y || flying) frame = requestAnimationFrame(draw);
     else if ((charge < 1 || assembly === 1) && cake && !document.hidden) {

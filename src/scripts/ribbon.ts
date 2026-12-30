@@ -109,7 +109,7 @@ export function createRibbon(requestDraw: () => void) {
     `,
   }), samples);
   fabric.frustumCulled = shadow.frustumCulled = false;
-  group.renderOrder = 1;
+  fabric.renderOrder = 1;
   shadow.renderOrder = 2;
   group.add(fabric, shadow);
   const pointer = new Vector2(Infinity, Infinity);

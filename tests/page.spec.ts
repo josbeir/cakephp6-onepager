@@ -30,6 +30,21 @@ for (const [width, height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,6
   });
 }
 
+test('anchor navigation respects the motion preference and sticky header', async ({page}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'smooth');
+  await page.locator('.hero .primary').click();
+  await expect(page).toHaveURL(/#routing$/);
+  await expect(page.locator('#routing')).toBeInViewport();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
+  await page.locator('#nav a[href="#upgrade"]').click();
+  await expect(page.locator('#upgrade h2')).toBeInViewport();
+  expect(await page.locator('#upgrade').evaluate(el => el.getBoundingClientRect().top))
+    .toBeGreaterThanOrEqual(await page.locator('header').evaluate(el => el.getBoundingClientRect().bottom));
+});
+
 test('scrolling updates the editor, preserves comparisons and handles reverse navigation', async ({page}) => {
   await page.goto('/#routing');
   const routing = page.locator('[data-for="routing"]');
@@ -250,9 +265,9 @@ test.describe('hero cake interactions', () => {
     await cake.press('Enter');
     await expect(message).toHaveText('We see you’ve already helped yourself.');
     await expect.poll(red).toBeLessThan(195);
-    await page.locator('#whats-new').evaluate(el => el.scrollIntoView());
+    await page.locator('#whats-new').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
     await expect(cake).toBeHidden();
-    await page.evaluate(() => scrollTo(0, 0));
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await expect(cake).toBeVisible();
     await expect.poll(red).toBeGreaterThan(205);
     await cake.press('Enter');
@@ -274,13 +289,13 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await expect(canvas).toHaveCSS('position', 'fixed');
     await expect(canvas).toHaveCSS('pointer-events', 'none');
     const title = await page.locator('#whats-new h2').evaluate(el => el.getBoundingClientRect().top + scrollY);
-    const go = (offset: number) => page.evaluate(y => scrollTo(0, y), title - height * offset);
+    const go = (offset: number) => page.evaluate(top => scrollTo({top, behavior: 'instant'}), title - height * offset);
     const pixels = () => canvas.evaluate((el: HTMLCanvasElement) => {
       const gl = el.getContext('webgl2')!;
       const data = new Uint8Array(el.width * el.height * 4);
       gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
       let count = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) count++;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 190) count++; // Ignore translucent background sparkles.
       return count;
     });
     await expect.poll(pixels).toBeGreaterThan(10000);
@@ -309,11 +324,11 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await expect.poll(pixels).toBe(0);
     await go(.60);
     await expect.poll(pixels).toBeGreaterThan(1000);
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await expect(page.locator('.closing-cake')).toBeInViewport();
     await expect.poll(pixels).toBeGreaterThan(10000);
     await expect(page.locator('canvas')).toHaveCount(1);
-    await page.evaluate(() => scrollTo(0, 0));
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await expect.poll(pixels).toBeGreaterThan(50000);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
@@ -324,7 +339,7 @@ test('the splatter toggle persists and respects reduced motion', async ({page}) 
   test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
   const toggle = page.getByRole('button', {name:'Splatters'});
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('#attributes').evaluate(el => el.scrollIntoView());
+  await page.locator('#attributes').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
   await expect(toggle).toBeInViewport();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
