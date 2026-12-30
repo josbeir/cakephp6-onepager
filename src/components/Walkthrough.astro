@@ -15,7 +15,7 @@ const { chapters, label } = Astro.props;
         <div class="tag">{String(i+1).padStart(2,'0')} / {String(chapters.length).padStart(2,'0')}</div>
         <h3>{c.title}</h3>
         <p>{c.summary}</p>
-        <p class="note">{c.note}</p>
+        <p class:list={['note', { 'enhanced-only': c.demo === 'validate' }]}>{c.note}</p>
         <a class="text-link" href={book + c.docs} aria-label={`Read the docs for ${c.title}`}>
           Read the docs <Icon name="link" size={16}/>
         </a>

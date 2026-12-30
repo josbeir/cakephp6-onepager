@@ -140,6 +140,7 @@ export function createBites(options: Options) {
     }
     crumbs.instanceColor!.needsUpdate = true;
     hitTime = performance.now();
+    button.dispatchEvent(new Event('cake-bite'));
     requestDraw();
   }
 

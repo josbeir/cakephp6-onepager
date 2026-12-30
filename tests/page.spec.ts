@@ -78,13 +78,21 @@ test('queries, examples and checklist work with reduced motion', async ({page}) 
   await expect(page.locator('.dock')).toHaveCount(0);
   await expect(page.locator('#splat-toggle')).toBeHidden();
   await expect(page.locator('canvas')).toHaveCount(0);
-  await page.locator('#operator').selectOption('between');
-  await page.locator('#upper').fill('3000');
+  const operator = page.getByLabel('Find articles with');
+  await expect(page.locator('#value')).toHaveAccessibleName('Views');
+  await operator.selectOption('between');
+  await page.getByLabel('And', {exact: true}).fill('3000');
   await expect(page.locator('#new-query')).toContainText('between(1000, 3000)');
   await expect(page.locator('#sql')).toContainText('BETWEEN :v0 AND :v1');
-  await page.locator('#operator').selectOption('like');
-  await page.locator('#value').fill("author's");
+  await operator.selectOption('in');
+  await expect(page.locator('#upper')).toHaveAccessibleName('Or');
+  await expect(page.locator('#new-query')).toContainText('in([1000, 3000])');
+  await operator.selectOption('like');
+  await expect(page.locator('#upper')).toBeHidden();
+  await page.getByLabel('Text', {exact: true}).fill("author's");
   await expect(page.locator('#new-query')).toContainText("author\\'s");
+  await operator.selectOption('lessThan');
+  await expect(page.locator('#value')).toHaveAccessibleName('Views');
   await page.locator('#resolve').click();
   await expect(page.locator('#resolution')).toContainText('Ready');
   for (const card of await page.locator('.example').all()) {
@@ -96,6 +104,12 @@ test('queries, examples and checklist work with reduced motion', async ({page}) 
   await page.getByRole('checkbox').first().check();
   await page.reload();
   await expect(page.locator('#progress')).toHaveText('1 / 5');
+  for (const box of await page.getByRole('checkbox').all()) await box.check();
+  await expect(page.locator('#progress')).toHaveText('5 / 5 · Nicely done. 🍰');
+  await page.reload();
+  await expect(page.locator('#progress')).toHaveText('5 / 5 · Nicely done. 🍰');
+  await page.getByRole('checkbox').last().uncheck();
+  await expect(page.locator('#progress')).toHaveText('4 / 5');
 });
 
 test('static HTML provides both versions without JavaScript', async ({browser, baseURL}) => {
@@ -172,15 +186,21 @@ test.describe('hero cake interactions', () => {
       return data.filter((_, i) => i % 4 === 0).reduce((a,b) => a + b) / 25;
     }, target);
     await expect.poll(red).toBeGreaterThan(205);
+    const message = page.locator('#cake-message');
+    await expect(message).toHaveText('We saved you a slice.');
     await page.touchscreen.tap(target.x, target.y);
+    await expect(message).toHaveText('We see you’ve already helped yourself.');
     await expect.poll(red).toBeLessThan(195);
     await cake.press('Enter');
+    await expect(message).toHaveText('We see you’ve already helped yourself.');
     await expect.poll(red).toBeLessThan(195);
     await page.locator('#whats-new').evaluate(el => el.scrollIntoView());
     await expect(cake).toBeHidden();
     await page.evaluate(() => scrollTo(0, 0));
     await expect(cake).toBeVisible();
     await expect.poll(red).toBeGreaterThan(205);
+    await cake.press('Enter');
+    await expect(message).toHaveText('Good thing we baked two layers.');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(cake).toBeHidden();
   });
@@ -264,7 +284,8 @@ test('search metadata and the primary example link work without JavaScript', asy
     expect(JSON.parse(schema!).url).toBe(canonical);
     const sitemap = await page.locator('link[rel="sitemap"]').getAttribute('href');
     expect(await (await page.request.get(sitemap!)).text()).toContain(`<loc>${canonical}</loc>`);
-    await page.getByRole('link', {name:'Try the examples'}).click();
+    await expect(page.locator('#cake-message')).toHaveText('We saved you a slice.');
+    await page.getByRole('link', {name:'Explore what’s new'}).click();
     await expect(page.locator('#routing')).toBeInViewport();
     await expect(page.locator('#routing .snippet:visible')).toHaveCount(2);
   } finally {

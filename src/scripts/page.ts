@@ -22,7 +22,8 @@ const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('.checklist
 const key = 'cakephp-6:checklist';
 function updateProgress() {
   const count = boxes.filter(box => box.checked).length;
-  document.querySelector('#progress')!.textContent = count + ' / ' + boxes.length;
+  const reward = count === boxes.length ? ' · Nicely done. 🍰' : '';
+  document.querySelector('#progress')!.textContent = `${count} / ${boxes.length}${reward}`;
 }
 try {
   const state: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -33,6 +34,14 @@ boxes.forEach(box => box.onchange = () => {
   updateProgress();
   try { localStorage.setItem(key, JSON.stringify(boxes.map(input => input.checked))); }
   catch { /* Keep the checklist usable for this visit. */ }
+});
+
+let bites = 0;
+document.querySelector('.cake-hit')!.addEventListener('cake-bite', () => {
+  bites++;
+  document.querySelector('#cake-message')!.textContent = bites < 3
+    ? 'We see you’ve already helped yourself.'
+    : 'Good thing we baked two layers.';
 });
 
 document.body.classList.add('ready');

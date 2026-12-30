@@ -8,7 +8,6 @@ function updateQuery() {
   const op = operator.value;
   const field = op === 'like' ? 'title' : 'view_count';
   const sign = signs[op];
-  get('upper-label').hidden = !['between', 'in'].includes(op);
   const first = number(value);
   const second = number(upper);
   let argument = String(first);
@@ -29,16 +28,20 @@ function updateQuery() {
   get('sql').textContent = 'WHERE ' + field + ' ' + sign + ' ' + binding;
 }
 
-operator.onchange = () => {
+function selectOperator() {
   const text = operator.value === 'like';
+  get('value-label').textContent = text ? 'Text' : 'Views';
+  get('upper-label').hidden = !['between', 'in'].includes(operator.value);
+  get('join-label').textContent = operator.value === 'in' ? 'Or' : 'And';
   if (text !== (value.type === 'text')) {
     value.type = text ? 'text' : 'number';
     value.value = text ? 'cake' : '1000';
   }
   updateQuery();
-};
+}
+operator.onchange = selectOperator;
 value.oninput = upper.oninput = updateQuery;
-updateQuery();
+selectOperator();
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, reduced.matches ? 0 : ms));
@@ -104,7 +107,7 @@ document.querySelectorAll<HTMLElement>('[data-example]').forEach(card => {
         break;
       case 'tree':
         output.textContent = '▾ Articles\n  ├─ News\n  └─ Guides ← current';
-        button.textContent = 'Collapse tree';
+        button.textContent = 'Collapse the menu';
         break;
       case 'cache':
         output.textContent = '$ bin/cake attributes warm\n✓ Cache built';

@@ -19,8 +19,8 @@ export interface Chapter {
 export const attributes: Chapter[] = [
   {
     id: 'routing', title: 'Routing',
-    summary: 'Put #[Get] or #[Post] on an action. Group routes with #[Scope] or map a resource controller with #[Resource].',
-    note: 'Enable discovery with connectAttributes(). Keep your existing routes alongside attributes, or drop config/routes.php once every route uses attributes.',
+    summary: 'Ever opened a controller, then immediately opened routes.php to figure out which URL calls the action? Now you can put the route right above it.',
+    note: 'Your existing routes can stay exactly where they are. Move them over whenever you’re ready.',
     docs: 'development/attribute-routing.html',
     file: 'ArticlesController.php',
     previous: `// config/routes.php
@@ -44,8 +44,8 @@ public function index(): void
   },
   {
     id: 'events', title: 'Event listeners',
-    summary: 'Read the subscription and its handler together. Repeat the attribute to listen for several events.',
-    note: 'Configure the listener paths in AttributeResolver, then register them with EventManager::registerAttributeListeners().',
+    summary: 'You can tell what triggers a method just by looking at it.',
+    note: 'Add #[EventListener] above the method. If it handles several events, add the attribute again.',
     docs: 'core-libraries/events.html#registering-listeners-with-attributes',
     file: 'ArticleListener.php',
     previous: `public function implementedEvents(): array
@@ -69,8 +69,8 @@ public function notify(EventInterface $event): void
   },
   {
     id: 'injection', title: 'Dependency injection',
-    summary: 'Let a custom attribute read the parameter type, name or default when it resolves a dependency.',
-    note: 'ConfigValue is an application-defined attribute implementing ContextualAttributeInterface. Its resolver can fall back to the parameter default.',
+    summary: 'Sometimes a constructor just needs a value from your configuration.',
+    note: 'With contextual attributes, you can teach CakePHP how to find it. Here, a custom #[ConfigValue] attribute reads the feed limit and falls back to 10.',
     docs: 'development/dependency-injection.html#contextual-attributes', file: 'ArticleFeed.php',
     previous: `class ArticleFeed
 {
@@ -93,8 +93,8 @@ class ArticleFeed
   },
   {
     id: 'validation', title: 'Validation', docs: 'orm/validation.html', demo: 'validate',
-    summary: 'Declare validation rules on the properties they describe. Import them into the table validator before assigning data.',
-    note: 'Try a sample address below. This browser example illustrates the rule and does not run the PHP validator.',
+    summary: 'The rules for your email field fit right above $email. Define them on the entity and bring them into the table’s validator with addFrom().',
+    note: 'Go ahead, try a bad email address. This demo runs in your browser.',
     file: 'User.php',
     previous: `// UsersTable.php
 public function validationDefault(
@@ -118,8 +118,8 @@ return $validator->addFrom($this->getEntityClass());`,
   },
   {
     id: 'assignment', title: 'Mass assignment', docs: 'orm/entities.html#mass-assignment', demo: 'patch',
-    summary: 'Mark fields that can be filled from submitted data where the properties are declared.',
-    note: 'In this example, a form can update the email address. The guarded role stays unchanged.',
+    summary: 'An email address? Sure. An admin role? Probably best to keep that one to yourself.',
+    note: 'Use #[Patchable] and #[Guarded] to decide which properties submitted data can change.',
     file: 'User.php',
     previous: `protected array $_accessible = [
     'email' => true,
@@ -135,8 +135,8 @@ public protected(set) string $role;`,
   },
   {
     id: 'output', title: 'Serialization', docs: 'orm/entities.html#converting-to-arrays-json', demo: 'serialize',
-    summary: 'Choose which fields appear in arrays and JSON directly on the stored property or computed getter.',
-    note: 'A hidden value stays available to your PHP code. A virtual property can appear in the serialized result.',
+    summary: 'Your application needs the internal ID. Your API consumers probably don’t.',
+    note: 'Keep it out of the response with #[Hidden]. Add a computed display name with #[Virtual].',
     file: 'User.php',
     previous: `protected array $_hidden = ['internal_id'];
 protected array $_virtual = ['display_name'];
@@ -157,8 +157,8 @@ public string $display_name {
   },
   {
     id: 'commands', title: 'Console commands', docs: 'console-commands/commands.html',
-    summary: 'Describe a command, its arguments and its options above the command class.',
-    note: 'Configure the commands collection in AttributeResolver and register it with $commands->addFromAttributes(\'commands\').',
+    summary: 'Open a command class and you can see how to run it before you even get to the first method.',
+    note: 'Declare the command name, arguments and options with PHP attributes.',
     file: 'ExportCommand.php',
     previous: `protected function buildOptionParser(
     ConsoleOptionParser $parser,
@@ -182,8 +182,8 @@ class ExportCommand extends Command
 export const native: Chapter[] = [
   {
     id: 'entities', title: 'Typed entities', file: 'Article.php',
-    summary: 'Map your fields to real PHP properties. Your editor sees the types and PHP checks the values.',
-    note: 'With public protected(set), callers can read directly while writes go through the entity API. Inside entity methods, use set() or patch() to keep dirty tracking intact.',
+    summary: 'You know that long block of @property annotations at the top of your entities?',
+    note: 'Those fields can now be native PHP properties. Your editor understands their types, and PHP checks the values.',
     docs: 'orm/entities.html',
     previous: `/**
  * @property int $id
@@ -200,8 +200,8 @@ class Article extends Entity
   },
   {
     id: 'hooks', title: 'Property hooks', file: 'Article.php',
-    summary: 'Compute a value with a PHP getter. Reading $article->label still looks like any other property access.',
-    note: 'Existing CakePHP accessors still work. Adopt native hooks one field at a time.',
+    summary: 'A display label might come from two fields. A full name might come from three. With PHP property hooks, you can put that logic directly on the property. Reading $article->label works just as you’d expect.',
+    note: 'Your existing CakePHP accessors still work, too.',
     docs: 'orm/entities.html',
     previous: `protected function _getLabel(): string
 {
@@ -213,8 +213,8 @@ class Article extends Entity
   },
   {
     id: 'contracts', title: 'Stronger contracts', file: 'ArticlesController.php',
-    summary: 'Fluent methods return static and core constants declare their types. PHP can catch incompatible overrides earlier.',
-    note: 'Review method signatures in your controllers and plugins. Controller callbacks such as beforeFilter() now require void.',
+    summary: 'When you override a framework method, PHP knows a little more about what it should look like.',
+    note: 'Typed constants and stricter method signatures help catch incompatible changes earlier.',
     docs: 'appendices/6-0-migration-guide.html#method-signatures',
     previous: `public function beforeFilter(EventInterface $event)
 {
@@ -227,8 +227,8 @@ class Article extends Entity
   },
   {
     id: 'nodiscard', title: 'PHP 8.5 warnings', file: 'ArticlesController.php',
-    summary: 'Discard the result of an immutable with*() call and PHP now warns you. Keep the returned object to apply the change.',
-    note: 'CakePHP marks these methods with #[NoDiscard]. The 5.x example shows a silent mistake that leaves the original response unchanged.',
+    summary: 'Ever added a header to a response and wondered why it never showed up?',
+    note: 'You might have forgotten to keep the new response. Thanks to #[NoDiscard], PHP can now warn you when that happens.',
     docs: 'appendices/6-0-migration-guide.html#behavior-changes',
     previous: `// This ignores the new response.
 $response->withHeader('X-Articles', 'yes');
