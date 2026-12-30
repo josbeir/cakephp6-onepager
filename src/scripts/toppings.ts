@@ -10,8 +10,8 @@ const palette = [0xffe445, 0x43d2ff, 0xff627c, 0xfff3dc, 0xff9a22, 0x57f7b0, 0xb
 
 // A continuous curved lip with narrow, rounded drips at irregular intervals.
 // Evaluate in cake coordinates so the outlines match across slice boundaries.
-function dripEdge(from: number, to: number, lower: boolean) {
-  const count = Math.ceil(130 * (to - from));
+function dripEdge(from: number, to: number, lower: boolean, mobile: boolean) {
+  const count = Math.ceil((mobile ? 78 : 130) * (to - from));
   const vertices: number[] = [], indices: number[] = [], uv: number[] = [];
   for (let i = 0; i <= count; i++) {
     const a = from + (to - from) * i / count;
@@ -42,25 +42,21 @@ function dripEdge(from: number, to: number, lower: boolean) {
   return geo;
 }
 
-export function createToppings(glaze: Material) {
+export function createToppings(glaze: Material, start: number, end: number, mobile: boolean) {
   let seed = 60;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const sugar = new CapsuleGeometry(.007, .023, 1, 5);
+  const sugar = new CapsuleGeometry(.007, .023, 1, mobile ? 4 : 5);
   const candy = new MeshStandardMaterial({ roughness: .48 });
   const syrup = glaze.clone();
   syrup.side = DoubleSide;
   const parts: { edge: Mesh; sprinkles: InstancedMesh }[] = [];
 
-  function decorate(from: number, to: number, lower: boolean) {
-    const group = new Group();
-    const edge = new Mesh(dripEdge(from, to, lower), syrup);
-    edge.castShadow = edge.receiveShadow = true;
-    const count = Math.ceil((to - from) * (lower ? 78 : 130));
-    const sprinkles = new InstancedMesh(sugar, candy, count);
-    sprinkles.castShadow = sprinkles.receiveShadow = true;
+  // Reuse the same sprinkles when an intact tier splits into separate slices.
+  function scatter(lower: boolean) {
+    const count = Math.ceil((end - start) * (lower ? 78 : 130) * (mobile ? .72 : 1));
     const rod = new Object3D();
-    for (let i = 0; i < count; i++) {
-      const a = from + random() * (to - from);
+    return Array.from({ length: count }, () => {
+      const a = start + random() * (end - start);
       const size = .77 + .55 * random();
       const side = random() < (lower ? .65 : .26);
       const r = side ? 1.005 : .96 - random() ** 2 * .18;
@@ -70,9 +66,24 @@ export function createToppings(glaze: Material) {
       else rod.rotation.set(Math.PI / 2, random() * Math.PI, 0, 'YXZ');
       rod.scale.setScalar(size);
       rod.updateMatrix();
-      sprinkles.setMatrixAt(i, rod.matrix);
-      sprinkles.setColorAt(i, new Color(palette[Math.floor(random() * palette.length)]));
-    }
+      const color = new Color(palette[Math.floor(random() * palette.length)]);
+      return { angle: a, matrix: rod.matrix.clone(), color };
+    });
+  }
+  const upper = scatter(false);
+  const bottom = scatter(true);
+
+  function decorate(from: number, to: number, lower: boolean) {
+    const group = new Group();
+    const edge = new Mesh(dripEdge(from, to, lower, mobile), syrup);
+    edge.castShadow = edge.receiveShadow = true;
+    const rods = (lower ? bottom : upper).filter(rod => rod.angle >= from && rod.angle < to);
+    const sprinkles = new InstancedMesh(sugar, candy, rods.length);
+    sprinkles.castShadow = sprinkles.receiveShadow = true;
+    rods.forEach(({ matrix, color }, i) => {
+      sprinkles.setMatrixAt(i, matrix);
+      sprinkles.setColorAt(i, color);
+    });
     group.add(edge, sprinkles);
     parts.push({ edge, sprinkles });
     return group;

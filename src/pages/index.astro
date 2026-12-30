@@ -84,7 +84,7 @@ const changes = [
       <button id="menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav"><Icon name="menu" size={24}/><Icon name="close" size={24}/></button>
     </div>
   </header>
-  <main>
+  <main style={`--poster: url('${asset('cake.webp')}')`}>
     <Hero/>
     <section class="section wrap" id="whats-new">
       <Headline first="Right where" second="you’d expect it."/>
@@ -116,7 +116,7 @@ const changes = [
         <h2>CakePHP <em>{release.version}</em></h2>
         <p id="cake-message">We saved you a slice.</p>
         <div class="actions"><a class="button primary" href="#upgrade">Plan your upgrade <Icon name="arrow"/></a><a class="button" href={book}>Read the docs <Icon name="link"/></a></div>
-        <img class="closing-cake" src={asset('cake.webp')} width="1200" height="992" alt=""/>
+        <div class="closing-cake" aria-hidden="true"></div>
       </div>
     </section>
   </main>

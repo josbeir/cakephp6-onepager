@@ -1,5 +1,6 @@
 import './walkthrough';
 import './examples';
+import { setupMotion } from './motion';
 
 const menu = document.querySelector<HTMLButtonElement>('#menu')!;
 const nav = document.querySelector<HTMLElement>('#nav')!;
@@ -45,8 +46,4 @@ document.querySelector('.cake-hit')!.addEventListener('cake-bite', () => {
 });
 
 document.body.classList.add('ready');
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const stage = document.querySelector<HTMLElement>('.stage')!;
-  stage.setAttribute('aria-busy', 'true');
-  void import('./motion').catch(() => stage.removeAttribute('aria-busy'));
-}
+setupMotion();

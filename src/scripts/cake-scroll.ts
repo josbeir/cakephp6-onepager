@@ -1,3 +1,12 @@
+import { asset } from '../asset';
+
+async function loadTexture(path: string) {
+  const image = new Image();
+  image.src = asset(path);
+  await image.decode();
+  return image;
+}
+
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 export function setupCakeScroll(hero: HTMLElement) {
@@ -8,13 +17,14 @@ export function setupCakeScroll(hero: HTMLElement) {
   const key = 'cakephp-6:splatters';
   let enabled = true;
   try { enabled = localStorage.getItem(key) !== 'off'; } catch { /* Storage is optional. */ }
-  let cake: Awaited<ReturnType<typeof import('./cake').createCake>>;
+  let cake: ReturnType<typeof import('./cake').createCake>;
   const controller = new AbortController();
   let startCenter = 0;
   let burstAt = 0;
   let travel = 0;
   let frame = 0;
   let idleTimer = 0;
+  let preparation = 0;
   let previousTime = 0;
   let position = 0;
 
@@ -87,15 +97,26 @@ export function setupCakeScroll(hero: HTMLElement) {
     const { signal } = controller;
     stage.setAttribute('aria-busy', 'true');
     try {
-      const { createCake } = await import('./cake');
+      if (!window.WebGL2RenderingContext) return;
+      const mobile = matchMedia('(max-width: 740px)').matches;
+      const prefix = mobile ? 'mobile/' : '';
+      const [{ createCake }, glaze, sponge] = await Promise.all([
+        import('./cake'),
+        loadTexture(prefix + 'glaze.webp'),
+        loadTexture(prefix + 'sponge.webp'),
+      ]);
       if (signal.aborted) return;
-      cake = await createCake(stage, requestDraw, signal);
+      cake = createCake(stage, requestDraw, { mobile, glaze, sponge });
       if (!cake) return;
       measure();
       // Reveal the canvas only after the first fully textured frame.
       cancelAnimationFrame(frame);
       draw(performance.now());
       stage.classList.add('webgl');
+      // Let the browser paint the scene before building the offscreen slices.
+      if ('requestIdleCallback' in window) {
+        preparation = requestIdleCallback(() => cake?.prepareBurst());
+      }
       toggle.setAttribute('aria-pressed', String(enabled));
       toggle.hidden = false;
       toggle.addEventListener('click', changePreference);
@@ -104,7 +125,10 @@ export function setupCakeScroll(hero: HTMLElement) {
       cake = undefined;
       requestDraw();
     } finally {
-      if (!signal.aborted) stage.removeAttribute('aria-busy');
+      if (!signal.aborted) {
+        stage.classList.toggle('unavailable', !cake);
+        stage.removeAttribute('aria-busy');
+      }
     }
   }
   void loadScene();
@@ -118,6 +142,8 @@ export function setupCakeScroll(hero: HTMLElement) {
   measure();
   return () => {
     controller.abort();
+    if (preparation) cancelIdleCallback(preparation);
+    stage.classList.remove('unavailable');
     stage.removeAttribute('aria-busy');
     clearTimeout(idleTimer);
     cancelAnimationFrame(frame);

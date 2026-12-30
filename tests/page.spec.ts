@@ -7,7 +7,7 @@ for (const [width, height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,6
     await page.goto('/');
     await expect(page.locator('body')).toHaveClass(/ready/);
     await expect(page.locator('h1')).toHaveCSS('text-align','center');
-    await expect(page.locator('img.cake')).toHaveJSProperty('naturalWidth', 1200);
+    await expect(page.locator('.stage')).toHaveCSS('aspect-ratio', '1.21 / 1');
     expect(await page.locator('.stage').evaluate(stage => {
       const area = stage.getBoundingClientRect();
       const actions = document.querySelector('.intro .actions')!.getBoundingClientRect();
@@ -92,6 +92,7 @@ test('queries, examples and checklist work with reduced motion', async ({page}) 
   await page.goto('/#queries');
   await expect(page.locator('.dock')).toHaveCount(0);
   await expect(page.locator('#splat-toggle')).toBeHidden();
+  await expect(page.locator('.cake')).toHaveCSS('background-image', /cake\.webp/);
   await expect(page.locator('canvas')).toHaveCount(0);
   const operator = page.getByLabel('Find articles with');
   await expect(page.locator('#value')).toHaveAccessibleName('Views');
@@ -130,6 +131,7 @@ test('queries, examples and checklist work with reduced motion', async ({page}) 
 test('static HTML provides both versions without JavaScript', async ({browser, baseURL}) => {
   const page = await browser.newPage({ javaScriptEnabled:false, baseURL });
   await page.goto('/');
+  await expect(page.locator('.cake')).toHaveCSS('background-image', /cake\.webp/);
   await expect(page.locator('[data-for="routing"] .snippet:visible')).toHaveCount(2);
   await expect(page.locator('.enhanced-only:visible')).toHaveCount(0);
   await page.close();
@@ -178,6 +180,32 @@ function preserveScene() {
   } as typeof get;
 }
 
+test('mobile loads only the compact maps while the scene module is pending', async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const images: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('.webp')) images.push(path);
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/cake(?:\.[^/]+)?\.(?:js|ts)(?:\?.*)?$/, async route => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect.poll(() => images.slice().sort()).toEqual(['/mobile/glaze.webp', '/mobile/sponge.webp']);
+    await expect(page.locator('.cake-loader')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.locator('.stage:not([aria-busy])')).toHaveCount(1);
+  test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+  await expect(page.locator('.webgl canvas')).toBeVisible();
+  expect(images).toHaveLength(2);
+});
+
 test('the pie loader waits for the textures and falls back when one fails', async ({ page }) => {
   let release!: () => void;
   const delayed = new Promise<void>(resolve => { release = resolve; });
@@ -189,7 +217,7 @@ test('the pie loader waits for the textures and falls back when one fails', asyn
   test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
   const loader = page.locator('.cake-loader');
   await expect(loader).toBeVisible();
-  await expect(page.locator('.cake')).toBeHidden();
+  await expect(page.locator('.cake')).toHaveCSS('background-image', 'none');
   await expect(page.locator('.hero .primary')).toBeVisible();
   release();
   await expect(page.locator('.webgl canvas')).toBeVisible();
@@ -199,7 +227,7 @@ test('the pie loader waits for the textures and falls back when one fails', asyn
 
   await page.route('**/sponge.webp', route => route.abort());
   await page.reload();
-  await expect(page.locator('.ready .stage:not([aria-busy]) .cake')).toBeVisible();
+  await expect(page.locator('.stage.unavailable .cake')).toHaveCSS('background-image', /cake\.webp/);
   await expect(loader).toBeHidden();
   await expect(page.locator('canvas')).toHaveCount(0);
 });

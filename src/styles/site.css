@@ -61,15 +61,19 @@ em { color: #ec444d; font-style: normal }
 .primary { color: #fff; background: var(--brand); border-color: #ffffff1a; box-shadow: 0 5px 25px #d33c4326, inset 0 1px 0 #ffffff17 }
 .primary:hover { background-color: #be3037; box-shadow: 0 6px 26px #d33c4340 }
 
-/* Reserve the same space for the loader, rendered cake and fallback image. */
+/* Only resolve the poster URL when the interactive scene is unavailable. */
 .cake-track { --width: min(96vw, 60vw + 180px, 920px); width: var(--width) }
 .stage { width: var(--width); aspect-ratio: 1.21; position: relative; pointer-events: none }
-.cake { position: absolute; inset: 0; width: 100%; height: auto }
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  main { --cake-image: var(--poster) }
+}
+main:has(.stage.unavailable) { --cake-image: var(--poster) }
+.cake, .closing-cake { background: var(--cake-image, none) center / contain no-repeat }
+.cake { position: absolute; inset: 0; opacity: calc(1 - var(--scatter, 0)) }
 .cake-loader { display: none }
 @media (prefers-reduced-motion: no-preference) {
   .ready .cake-track { height: max(174svh, var(--width) / 1.21) }
   .ready .stage { position: sticky; top: var(--pin-top, 0px) }
-  .stage[aria-busy="true"] .cake { visibility: hidden }
   .stage:is([aria-busy="true"], .webgl) .cake-loader {
     display: block; position: absolute; top: min(17svh, 42%); left: 50%; translate: -50% -50%;
     animation: cake-loading 1.35s ease-in-out infinite alternate;
@@ -92,7 +96,6 @@ em { color: #ec444d; font-style: normal }
   position: fixed; inset: 0; width: 100%; height: 100%; visibility: hidden; pointer-events: none;
 }
 .stage.webgl canvas { visibility: visible }
-.stage.webgl .cake { visibility: hidden }
 .cake-hit { display: none }
 .stage.webgl .cake-hit {
   display: block; position: absolute; inset: 0; pointer-events: auto;
@@ -218,8 +221,7 @@ summary::after { content: '+'; color: var(--accent); font: 26px var(--mono) }
 details[open] summary::after { content: '−' }
 .section details p { max-width: 76ch }
 .ending { text-align: center; padding: 100px 0 52px }
-.closing-cake { width: min(78vw, 49svh, 510px); height: auto; margin: 42px auto 0 }
-main:has(.stage.webgl) .closing-cake { visibility: hidden }
+.closing-cake { width: min(78vw, 49svh, 510px); aspect-ratio: 1.21; margin: 42px auto 0 }
 .ending .actions { justify-content: center }
 .ending p { font-weight: 350; font-size: 24px; color: #c3c2c7; letter-spacing: -.03em; text-wrap: balance }
 footer { gap: 28px; padding: 40px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); flex-wrap: wrap }
@@ -304,8 +306,6 @@ footer a:first-child { margin-right: auto }
   .intro .actions { flex-wrap: nowrap }
 }
 @media(prefers-reduced-motion: reduce) {
-  /* ScrollTrigger can leave an inline smooth setting after a preference change. */
-  html { scroll-behavior: auto !important }
   *, *::before, *::after { transition: none!important; animation: none!important }
 }
 
@@ -325,9 +325,6 @@ footer a:first-child { margin-right: auto }
   .plugin-links img { width: 56px; height: 56px }
 }
 
-.stage:not(.webgl) .cake {
-  opacity: calc(1 - var(--scatter, 0));
-}
 #splat-toggle:not([hidden]) {
   position: fixed; z-index: 9;
   right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));

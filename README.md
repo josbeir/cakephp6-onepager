@@ -1,12 +1,14 @@
 # CakePHP 6.0 announcement
 
-An Astro static site with TypeScript, build-time Shiki highlighting and scroll animations powered by GSAP. The page scrolls over a single fixed Three.js canvas. Scroll position controls the buildup, explosion and splatters. The cake settles before its two tiers separate. The stage stays fixed while Three.js animates fifteen slices, frosting, sprinkles, crumbs and confetti. At the footer, twelve slices reassemble with three missing. Scrolling back to the top restores the original cake.
+An Astro static site with TypeScript, build-time Shiki highlighting and native browser animations. The page scrolls over a single fixed Three.js canvas. Scroll position controls the buildup, explosion and splatters. The cake settles before its two tiers separate. The stage stays fixed while Three.js animates fifteen slices, frosting, sprinkles, crumbs and confetti. At the footer, twelve slices reassemble with three missing. Scrolling back to the top restores the original cake.
 
-At the top of the page, the light changes gently over a 26-second cycle. Click or tap the intact cake, or focus it and press Enter or Space, to take a bite. The most recent four bites remain visible until the cake breaks apart.
+At the top of the page, the light changes gently over a 24-second cycle. Click or tap the intact cake, or focus it and press Enter or Space, to take a bite. The most recent four bites remain visible until the cake breaks apart.
 
 Occasional splatters appear in the margins. Their locations are randomized once per visit and replay in reverse when scrolling up. The floating Splatters button clears them and saves the preference locally, leaving the 3D scene active.
 
-The static artwork also serves as a fallback without WebGL 2. Reduced motion skips the 3D download and the burst. The browser demos use local examples and never submit form data or execute PHP. The upgrade checklist uses local storage.
+The cake module and its two texture maps load in parallel. At up to 740 CSS pixels wide, the first load uses 512 px textures generated at build time, simpler geometry and shaded icing in place of a shadow map. Explosion fragments are prepared during idle time or when scrolling begins. The first splatter allocates the reusable splatter pool.
+
+Only fallback views request the static artwork, including browsers without WebGL 2 or JavaScript. Reduced motion skips the 3D download and the burst. The browser demos use local examples and never submit form data or execute PHP. The upgrade checklist uses local storage.
 
 Use Node 24 LTS or later and npm. Run `npm ci`, then `npm run dev` for the interactive preview.
 

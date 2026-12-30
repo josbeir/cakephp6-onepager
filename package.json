@@ -15,7 +15,6 @@
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
     "astro": "7.5.3",
-    "gsap": "^3.14.2",
     "sharp": "^0.35.6",
     "shiki": "4.8.2",
     "three": "^0.186.0"

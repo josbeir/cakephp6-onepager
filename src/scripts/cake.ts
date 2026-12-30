@@ -1,10 +1,9 @@
-import { asset } from '../asset';
 import {
   ExtrudeGeometry, Group, MathUtils, type Material, NoBlending,
   Mesh, MeshStandardMaterial, OrthographicCamera,
   Scene, Shape, Vector3, WebGLRenderer, HemisphereLight, DirectionalLight,
   Float32BufferAttribute, MeshPhysicalMaterial, PCFShadowMap, PointLight,
-  RepeatWrapping, SRGBColorSpace, TextureLoader,
+  RepeatWrapping, SRGBColorSpace, Texture,
 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -22,7 +21,7 @@ const burstDuration = 1.38;
 const pixelsPerRadius = .433;
 
 // Extrude the logo profile, then smooth the small bevels into the glaze.
-function slice(from: number, to: number, bevel: number, lower: boolean) {
+function slice(from: number, to: number, bevel: number, lower: boolean, mobile: boolean) {
   const shape = new Shape();
   shape.moveTo(0, 0);
   shape.lineTo((1 - bevel) * Math.cos(from), (1 - bevel) * Math.sin(from));
@@ -30,7 +29,7 @@ function slice(from: number, to: number, bevel: number, lower: boolean) {
   shape.closePath();
   const geometry = new ExtrudeGeometry(shape, {
     depth: thickness - 2 * bevel, bevelThickness: bevel, bevelSize: bevel,
-    bevelSegments: 5, curveSegments: Math.ceil((to - from) * 14),
+    bevelSegments: mobile ? 3 : 5, curveSegments: Math.ceil((to - from) * (mobile ? 10 : 14)),
   });
   geometry.translate(0, 0, -thickness / 2 + bevel).rotateX(-Math.PI / 2);
   geometry.deleteAttribute('uv');
@@ -87,19 +86,23 @@ type Frame = {
   closingWidth: number;
 };
 
-export async function createCake(stage: HTMLElement, requestDraw: () => void, signal: AbortSignal) {
+interface SceneAssets {
+  mobile: boolean;
+  glaze: HTMLImageElement;
+  sponge: HTMLImageElement;
+}
+
+export function createCake(stage: HTMLElement, requestDraw: () => void, assets: SceneAssets) {
+  const { mobile } = assets;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) return;
-  const loader = new TextureLoader();
-  const [relief, sponge] = await Promise.all([
-    loader.loadAsync(asset('glaze.webp')),
-    loader.loadAsync(asset('sponge.webp')),
-  ]);
-  if (signal.aborted) return;
+  const relief = new Texture(assets.glaze);
+  const sponge = new Texture(assets.sponge);
+  relief.needsUpdate = sponge.needsUpdate = true;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !mobile;
   renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 40);
@@ -108,7 +111,7 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
   cake.rotation.set(Math.PI / 10, 0, Math.PI / 40, 'ZXY');
   scene.add(cake);
   relief.wrapS = relief.wrapT = RepeatWrapping;
-  relief.anisotropy = 4;
+  relief.anisotropy = mobile ? 2 : 4;
   sponge.colorSpace = SRGBColorSpace;
   const glaze = new MeshPhysicalMaterial({
     color: 0xea2135, roughness: .43, clearcoat: .24, clearcoatRoughness: .39,
@@ -121,13 +124,17 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     color: 0xffefd7, bumpMap: relief, bumpScale: 1.2, roughness: .8,
   });
   const materials = [glaze, filling, icing];
-  const toppings = createToppings(glaze);
+  const toppings = createToppings(glaze, start, end, mobile);
   const bevel = .017;
-  const top = new Mesh(slice(start, end, bevel, false), materials);
-  const base = new Mesh(slice(start, end, bevel, true), materials);
+  const top = new Mesh(slice(start, end, bevel, false, mobile), materials);
+  // Approximate shade under the top tier on phones without a shadow-map pass.
+  const shadedGlaze = mobile ? glaze.clone() : undefined;
+  const base = new Mesh(slice(start, end, bevel, true, mobile), [shadedGlaze ?? glaze, filling, icing]);
   top.position.y = level;
   base.position.y = -level;
   top.castShadow = top.receiveShadow = base.castShadow = base.receiveShadow = true;
+  top.add(toppings.decorate(start, end, false));
+  base.add(toppings.decorate(start, end, true));
   cake.add(top, base);
 
   // The shock travels down through the cake. Larger pieces from the bottom
@@ -136,13 +143,14 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     { center: level, delay: .06, cuts: [start, -.1, .65, 1.22, 1.99, 2.45, 3.13, 3.55, 3.92, end] },
     { center: -level, delay: .21, cuts: [start, .22, 1.18, 2.02, 2.93, 3.78, end] },
   ];
-  const pieces = layers.flatMap(({ center, delay, cuts }) => cuts.slice(1).map((to, i) => {
+  function makePiece({ center, delay, cuts }: typeof layers[number], i: number) {
+    const to = cuts[i + 1];
     const from = cuts[i];
     const a = (from + to) / 2;
     const radial = new Vector3(Math.cos(a), 0, -Math.sin(a));
     const pivot = radial.clone().multiplyScalar(.63);
     const part = new Group();
-    const mesh = new Mesh(slice(from, to, .008, center < 0), materials);
+    const mesh = new Mesh(slice(from, to, .008, center < 0, mobile), materials);
     const decoration = toppings.decorate(from, to, center < 0);
     decoration.position.copy(pivot).negate();
     part.add(decoration);
@@ -164,6 +172,7 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
         child.material = Array.isArray(child.material) ? child.material.map(finish) : finish(child.material);
       }
     });
+    part.visible = false;
     cake.add(part);
     pivot.y = center;
     const velocity = radial.multiplyScalar(2.3 + (i % 3) * .5);
@@ -173,20 +182,30 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     // Leave the two end slices of the upper tier and one lower slice out.
     const served = to === end || (center > 0 && from === start);
     return { part, pivot, velocity, mesh, delay, finishes, fadeEnd, served };
-  }));
+  }
+
+  // The hero needs just two intact tiers. Allocate fragments after first paint,
+  // or immediately for a deep link that starts inside the blast or finale.
+  let pieces: ReturnType<typeof makePiece>[] = [];
+  let debris: ReturnType<typeof createDebris> | undefined;
+  function prepareBurst() {
+    if (pieces.length) return;
+    pieces = layers.flatMap(layer => layer.cuts.slice(1).map((_, i) => makePiece(layer, i)));
+    debris = createDebris();
+    debris.crumbs.visible = debris.confetti.visible = false;
+    cake.add(debris.crumbs, debris.confetti);
+  }
 
   function makeWedge(lower: boolean) {
-    return new Mesh(slice(0, .68, .01, lower).translate(-.6, 0, .2), materials);
+    return new Mesh(slice(0, .68, .01, lower, mobile).translate(-.6, 0, .2), materials);
   }
   const bites = createBites({
     cake, camera, sponge, relief, start, end, level, bevel, makeWedge, tiers: [top, base], requestDraw,
     button: stage.querySelector<HTMLButtonElement>('.cake-hit')!,
   });
-  const debris = createDebris();
-  cake.add(debris.crumbs, debris.confetti);
   const key = new DirectionalLight(0xfff3ea, 2.2);
   key.position.set(-3, 6, 3);
-  key.castShadow = true;
+  key.castShadow = !mobile;
   key.shadow.mapSize.set(512, 512);
   Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: .1, far: 14 });
   key.shadow.camera.updateProjectionMatrix();
@@ -224,8 +243,7 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     rim.intensity = 6 - weight * (.45 + .6 * Math.sin(arc));
   }
 
-  const splatters = createSplatters(sponge, makeWedge);
-  scene.add(splatters.group);
+  let splatters: ReturnType<typeof createSplatters> | undefined;
   let last: Frame | undefined;
   let fullRatio = 1;
   let motionRatio = 1;
@@ -247,7 +265,11 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     lightGlaze(charge, assembly, now);
     const wind = ribbon.draw(phaseTime, charge, progress, assembly);
     cake.visible = progress < 1 || assembly > 0;
-    splatters.group.visible = splatters.draw(distance, gutter);
+    if (distance >= 0 && !splatters) {
+      splatters = createSplatters(sponge, makeWedge);
+      scene.add(splatters.group);
+    }
+    if (splatters) splatters.group.visible = splatters.draw(distance, gutter);
     sparkles.draw(phaseTime, frame.scrollDepth);
     const dx = Math.sin(phase) * amplitude * strength;
     const dy = Math.sin(phase * 1.4) * amplitude * strength * .48;
@@ -259,8 +281,8 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     camera.bottom = camera.top - innerHeight / pixels;
     camera.updateProjectionMatrix();
     // Model impacts in screen pixels on a plane between the cake and camera.
-    splatters.group.position.set(camera.left, camera.top, 7);
-    splatters.group.scale.setScalar(1 / pixels);
+    splatters?.group.position.set(camera.left, camera.top, 7);
+    splatters?.group.scale.setScalar(1 / pixels);
 
     if (charge === 0 || !cake.visible || assembly === 1) {
       slowFrames = 0;
@@ -272,6 +294,7 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     }
     // The intact model can reuse its shadow map as the camera moves.
     renderer.shadowMap.autoUpdate = (progress > 0 && progress < .24) || (assembly > 0 && assembly < 1);
+    if (assembly > 0 || (charge > 0 && progress < 1)) prepareBurst();
     if (assembly > 0) assemble(assembly);
     else if (cake.visible) drawCake(progress);
     renderer.render(scene, camera);
@@ -279,12 +302,12 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
   }
 
   function assemble(progress: number) {
-    top.visible = base.visible = debris.crumbs.visible = debris.confetti.visible = false;
+    top.visible = base.visible = false;
+    if (debris) debris.crumbs.visible = debris.confetti.visible = false;
     key.shadow.intensity = MathUtils.smoothstep(progress, .45, 1);
-    for (const [i, { part, pivot, velocity, mesh, finishes, served }] of pieces.entries()) {
+    for (const [i, { part, pivot, velocity, finishes, served }] of pieces.entries()) {
       part.visible = !served;
       if (served) continue;
-      mesh.visible = true;
       // Seat the bottom tier first, then let the upper pieces settle on it.
       const offset = (pivot.y > 0 ? .14 : 0) + (i % 4) * .04;
       const t = MathUtils.smoothstep(progress, offset, offset + .74);
@@ -304,18 +327,19 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
 
     // Contact shadows disappear as the slices move away from one another.
     key.shadow.intensity = 1 - MathUtils.smoothstep(progress, .1, .24);
-    for (const [i, { part, pivot, velocity, delay, mesh, finishes, fadeEnd }] of pieces.entries()) {
+    shadedGlaze?.color.copy(glaze.color).multiplyScalar(.56 + .44 * MathUtils.smoothstep(time, .06, .21));
+    for (const [i, { part, pivot, velocity, delay, finishes, fadeEnd }] of pieces.entries()) {
       const opacity = 1 - MathUtils.smoothstep(progress, fadeEnd - .24, fadeEnd);
-      part.visible = opacity > 0;
+      part.visible = time > delay && opacity > 0;
       if (!part.visible) continue;
       for (const material of finishes) material.opacity = opacity;
-      const t = Math.max(0, time - delay);
-      mesh.visible = t > 0;
+      const t = time - delay;
       const coast = (1 - Math.exp(-.5 * t)) * 2;
       part.position.copy(pivot).addScaledVector(velocity, coast);
       part.position.y -= 4.85 * t * t;
       part.rotation.set(-velocity.z * coast * 1.25, (i % 2 ? 2.3 : -1.6) * coast, velocity.x * coast * 1.2);
     }
+    if (!debris) return;
     debris.draw(time);
     const opacity = 1 - MathUtils.smoothstep(progress, .82, 1);
     debris.crumbs.material.opacity = debris.confetti.material.opacity = opacity;
@@ -327,26 +351,26 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
     zoom = Math.min(1, innerHeight * .72 / stage.offsetHeight);
     amplitude = Math.min(9, stage.offsetWidth * .012);
     const area = innerWidth * innerHeight;
-    fullRatio = Math.min(1.5, devicePixelRatio, Math.sqrt(1_600_000 / area));
-    motionRatio = Math.min(fullRatio, Math.sqrt(420_000 / area));
+    fullRatio = Math.min(mobile ? 1.35 : 1.5, devicePixelRatio, Math.sqrt((mobile ? 540_000 : 1_600_000) / area));
+    motionRatio = Math.min(fullRatio, Math.sqrt((mobile ? 260_000 : 420_000) / area));
     renderer.setPixelRatio(fullRatio);
     renderer.setSize(innerWidth, innerHeight, false);
     renderer.shadowMap.needsUpdate = true;
   }
   stage.prepend(canvas);
-  canvas.addEventListener('webglcontextlost', () => stage.classList.remove('webgl'));
+  canvas.addEventListener('webglcontextlost', () => stage.classList.replace('webgl', 'unavailable'));
   canvas.addEventListener('webglcontextrestored', () => {
     resize();
     if (last) draw(last, 0);
-    stage.classList.add('webgl');
+    stage.classList.replace('unavailable', 'webgl');
   });
   return {
-    draw, resize,
+    draw, resize, prepareBurst,
     dispose() {
       ribbon.dispose();
       sparkles.dispose();
       bites.dispose();
-      splatters.dispose();
+      splatters?.dispose();
       stage.classList.remove('webgl');
       canvas.remove();
       for (const { mesh, finishes } of pieces) {
@@ -358,11 +382,12 @@ export async function createCake(stage: HTMLElement, requestDraw: () => void, si
       icing.dispose();
       toppings.dispose();
       filling.dispose();
+      shadedGlaze?.dispose();
       glaze.dispose();
       relief.dispose();
       sponge.dispose();
       key.shadow.dispose();
-      debris.dispose();
+      debris?.dispose();
       renderer.dispose();
     },
   };
