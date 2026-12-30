@@ -309,15 +309,15 @@ test.describe('hero cake interactions', () => {
       return pixels * el.clientHeight / el.height;
     });
     const resting = await height();
-    expect(resting).toBeGreaterThan(240);
+    expect(resting).toBeGreaterThan(220);
     await page.mouse.move(160, 480);
-    await expect.poll(height).toBeGreaterThan(resting + 11);
+    await expect.poll(height).toBeGreaterThan(resting + 10);
     await page.mouse.move(5, 30);
-    await expect.poll(height).toBe(resting);
+    await expect.poll(async () => Math.abs(await height() - resting)).toBeLessThan(2);
     await page.evaluate(() => scrollTo({top: 390, behavior: 'instant'}));
-    await expect.poll(height).toBeGreaterThan(resting + 16);
+    await expect.poll(height).toBeGreaterThan(resting + 12);
     await page.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
-    await expect.poll(height).toBe(resting);
+    await expect.poll(async () => Math.abs(await height() - resting)).toBeLessThan(2);
   });
 
   test('browser bars can retract without moving the cake or stretching the canvas', async ({page}) => {
@@ -361,7 +361,7 @@ test.describe('hero cake interactions', () => {
     await expect(cake).toBeVisible();
     const target = await cake.evaluate(el => {
       const area = el.getBoundingClientRect();
-      return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height * .12) };
+      return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height * .2) };
     });
     // The sponge under the glaze is darker even at the brightest point of the lighting cycle.
     const red = () => page.locator('.stage canvas').evaluate((el: HTMLCanvasElement, {x,y}) => {

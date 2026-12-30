@@ -18,8 +18,8 @@ import { createToppings, thickness } from './toppings';
 const start = -.68;
 const end = 1.5 * Math.PI;
 const tilt = Math.PI / 80;
-const restingLevel = thickness / 2 + .03;
-const level = .36; // Tier centres at the start of the explosion.
+const restingLevel = thickness / 2 + .06;
+const level = thickness / 2 + .125; // Tier centres at the start of the explosion.
 const burstDuration = 1.38;
 const pixelsPerRadius = .433;
 
@@ -127,23 +127,22 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   const icing = new MeshStandardMaterial({
     color: 0xffefd7, bumpMap: relief, bumpScale: 1.2, roughness: .8,
   });
-  // Only the upper tier has a glazed cap. The seam exposes matte buttercream.
+  // Spread the buttercream directly on the lower face, flush with the icing.
   const cream = icing.clone();
-  cream.color.setHex(0xffedc9);
+  cream.color.setHex(0xffeed6);
   cream.roughness = .86;
-  cream.bumpScale = 1.65;
-  const shadedCream = mobile ? cream.clone() : cream;
+  cream.bumpScale = 2;
+  const shadedCream = cream.clone();
   const upperMaterials = [glaze, filling, icing];
-  const lowerMaterials = [icing, filling, icing];
+  const lowerMaterials = [cream, filling, icing];
   const toppings = createToppings(glaze, start, end, mobile);
   const bevel = .017;
   const top = new Mesh(slice(start, end, bevel, false, mobile), upperMaterials);
-  const base = new Mesh(slice(start, end, bevel, true, mobile), lowerMaterials);
+  const base = new Mesh(slice(start, end, bevel, true, mobile), [shadedCream, filling, icing]);
   top.position.y = restingLevel;
   base.position.y = -restingLevel;
   top.castShadow = top.receiveShadow = base.castShadow = base.receiveShadow = true;
   top.add(toppings.decorate(start, end));
-  base.add(toppings.fill(start, end, shadedCream));
   cake.add(top, base);
 
   // The shock travels down through the cake. Larger pieces from the bottom
@@ -160,7 +159,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     const pivot = radial.clone().multiplyScalar(.63);
     const part = new Group();
     const mesh = new Mesh(slice(from, to, .008, center < 0, mobile), center < 0 ? lowerMaterials : upperMaterials);
-    mesh.add(center > 0 ? toppings.decorate(from, to) : toppings.fill(from, to, cream));
+    if (center > 0) mesh.add(toppings.decorate(from, to));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.position.copy(pivot).negate();
     part.add(mesh);
@@ -198,7 +197,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   function prepareBurst() {
     if (pieces.length) return;
     pieces = layers.flatMap(layer => layer.cuts.slice(1).map((_, i) => makePiece(layer, i)));
-    debris = createDebris();
+    debris = createDebris(level);
     debris.crumbs.visible = debris.confetti.visible = false;
     cake.add(debris.crumbs, debris.confetti);
   }
@@ -351,8 +350,10 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
 
     // Contact shadows disappear as the slices move away from one another.
     key.shadow.intensity = 1 - MathUtils.smoothstep(progress, .1, .24);
-    // Approximate contact shade on phones without a shadow-map pass.
-    if (mobile) shadedCream.color.copy(cream.color).multiplyScalar(.72 + .28 * MathUtils.smoothstep(time, .06, .21));
+    // The top tier blocks ambient light until the gap opens and the slices lift.
+    const lift = MathUtils.smoothstep(top.position.y, restingLevel, level);
+    const shade = MathUtils.lerp(.32, .68, lift);
+    shadedCream.color.copy(cream.color).multiplyScalar(MathUtils.lerp(shade, 1, MathUtils.smoothstep(time, .06, .21)));
     for (const [i, { part, pivot, velocity, delay, finishes, fadeEnd }] of pieces.entries()) {
       const opacity = 1 - MathUtils.smoothstep(progress, fadeEnd - .24, fadeEnd);
       part.visible = time > delay && opacity > 0;
@@ -409,7 +410,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
       toppings.dispose();
       filling.dispose();
       cream.dispose();
-      if (mobile) shadedCream.dispose();
+      shadedCream.dispose();
       glaze.dispose();
       relief.dispose();
       sponge.dispose();

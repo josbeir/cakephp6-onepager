@@ -7,7 +7,7 @@ const colors = [0xff394a, 0xffe6c6, 0xff9827, 0xffdb51, 0x41cfab, 0x33aaf4, 0xca
 
 // All random values are sampled once. Scrubbing back over the burst always
 // produces the same paths, including the orientation of individual strips.
-export function createDebris() {
+export function createDebris(level: number) {
   const crumbs = new InstancedMesh(new IcosahedronGeometry(1), new MeshLambertMaterial({ transparent: true }), 225);
   const paper = new PlaneGeometry(1, 1, 1, 4);
   const points = paper.getAttribute('position');
@@ -23,7 +23,7 @@ export function createDebris() {
       const a = Math.random() * Math.PI * 2;
       const radial = new Vector3(Math.cos(a), 0, Math.sin(a));
       const origin = radial.clone().multiplyScalar(.16 + Math.random() * .69);
-      origin.y = (lower ? -.36 : .36) + Math.random() * .32 - .16;
+      origin.y = (lower ? -level : level) + Math.random() * .32 - .16;
       const velocity = radial.multiplyScalar(1.7 + Math.random() * 4.4);
       velocity.y = (light ? 2.4 : 1) + Math.random() * 4;
       batch.setColorAt(i, new Color(colors[i % colors.length]));
