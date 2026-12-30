@@ -6,14 +6,17 @@ import {
 } from 'three';
 import { thickness } from './toppings';
 
-const limit = 4;
+const limit = 24;
 const scoopsPerBite = 3;
+const previewDelay = 130;
+const fullPress = 1200;
 const palette = [0xffedcd, 0xf62842, 0xffc333, 0x28cba8, 0x47c7ff, 0xb877fb];
 const { randFloat, smoothstep } = MathUtils;
 
 interface Options {
   cake: Group;
   tiers: Mesh[];
+  surfaces: Material[];
   camera: OrthographicCamera;
   canvasSize: Vector2;
   sponge: Texture;
@@ -32,7 +35,7 @@ export function createBites(options: Options) {
   const level = { value: tiers[0].position.y };
   let hovered = false;
   const viewToCake = new Matrix4();
-  const holes = Array.from({ length: limit * scoopsPerBite }, () => new Vector4(0, 0, 0, 0));
+  const holes = Array.from({ length: (limit + 1) * scoopsPerBite }, () => new Vector4(0, 0, 0, 0));
   const count = { value: 0 };
 
   // Subtract the same volumes from the sponge, icing and instanced sprinkles.
@@ -44,7 +47,22 @@ export function createBites(options: Options) {
       shader.uniforms.biteCount = count;
       shader.uniforms.viewToCake = { value: viewToCake };
       shader.uniforms.tierLevel = level;
+      if (wall) {
+        // Map each instanced wall back to the coloured bands of its own tier.
+        shader.vertexShader = `
+          uniform float tierLevel;
+          varying float tierSide;
+        ` + shader.vertexShader.replace('#include <uv_vertex>', `
+          #include <uv_vertex>
+          vec3 centre = instanceMatrix[3].xyz;
+          vec3 local = mat3(instanceMatrix) * position;
+          tierSide = sign(centre.y);
+          vMapUv = vec2(.5 + local.x + .55 * local.z,
+            .5 + tierSide * .25 + (centre.y + local.y - tierSide * tierLevel) / ${2 * thickness});
+        `);
+      }
       shader.fragmentShader = `
+        ${wall ? 'varying float tierSide;' : ''}
         uniform vec4 bites[${holes.length}];
         uniform int biteCount;
         uniform mat4 viewToCake;
@@ -57,35 +75,34 @@ export function createBites(options: Options) {
             // The extrusion bevel extends the two cut faces beyond their radii.
             float right = dot(p.xz, vec2(${-Math.sin(start)}, ${-Math.cos(start)}));
             float left = dot(p.xz, vec2(${Math.sin(end)}, ${Math.cos(end)}));
-            if (abs(abs(p.y) - tierLevel) > ${thickness / 2} || length(p.xz) > 1.0 ||
+            if (p.y * tierSide < 0.0 || abs(abs(p.y) - tierLevel) > ${thickness / 2} || length(p.xz) > 1.0 ||
                 max(left, right) < -${bevel}) discard;
           ` : ''}
-          for (int i = 0; i < biteCount; ++i) {
-            if (p.y * bites[i].y < 0.0) continue;
-            vec3 d = p - bites[i].xyz;
-            float radius = bites[i].w * ${wall ? '0.985' : '1.0'};
-            if (dot(d, d) < radius * radius) discard;
+          for (int i = 0; i < biteCount; i += ${scoopsPerBite}) {
+            // The side scoops fit within twice the main scoop's radius.
+            vec4 mainScoop = bites[i];
+            if (p.y * mainScoop.y < 0.0) continue;
+            vec3 delta = p - mainScoop.xyz;
+            if (dot(delta, delta) > 4.0 * mainScoop.w * mainScoop.w) continue;
+            for (int j = 0; j < ${scoopsPerBite}; ++j) {
+              vec3 d = p - bites[i + j].xyz;
+              float radius = bites[i + j].w * ${wall ? '0.985' : '1.0'};
+              if (dot(d, d) < radius * radius) discard;
+            }
           }
         }
       `);
     };
   }
-  cake.traverse(obj => {
-    if (obj instanceof Mesh) {
-      const materials: Material[] = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const material of materials) carve(material);
-    }
-  });
+  for (const material of options.surfaces) carve(material);
 
   const inside = new MeshStandardMaterial({
     map: sponge, bumpMap: relief, bumpScale: 3, roughness: 1, side: BackSide, color: 0xc3a198,
   });
   carve(inside, true);
-  const scoops = holes.map(() => {
-    const mesh = new Mesh(new SphereGeometry(1, 32, 24), inside);
-    mesh.visible = false;
-    return mesh;
-  });
+  const walls = new InstancedMesh(new SphereGeometry(1, 32, 24), inside, holes.length);
+  walls.frustumCulled = walls.visible = false;
+  cake.add(walls);
 
   const crumbs = new InstancedMesh(new IcosahedronGeometry(1), new MeshLambertMaterial(), 40);
   crumbs.frustumCulled = false;
@@ -102,7 +119,12 @@ export function createBites(options: Options) {
   const pointer = new Vector2();
   const origin = new Vector3();
   let hitTime = -Infinity;
-  let next = 0;
+  let impactScale = 1;
+  let keyboardIndex = 0;
+  let dirty = false;
+  type Bite = ReturnType<typeof makeBite>;
+  const bites: Bite[] = [];
+  let press: { id: number; x: number; y: number; start: number; bite: Bite } | undefined;
 
   function pick(event: MouseEvent) {
     pointer.set(event.clientX / options.canvasSize.x * 2 - 1, 1 - event.clientY / options.canvasSize.y * 2);
@@ -119,30 +141,28 @@ export function createBites(options: Options) {
     requestDraw();
   }
 
-  function bite(event: MouseEvent) {
-    const normal = new Vector3(0, 1, 0);
-    if (event.detail === 0) {
-      // Keyboard activation targets the top face, away from the missing wedge.
-      const index = next / scoopsPerBite;
-      origin.set((index % 2 ? 1 : -1) * .32, tiers[0].position.y + thickness / 2, index < 2 ? -.16 : -.51);
-    } else {
-      const hit = pick(event);
-      if (!hit?.face) return;
-      origin.copy(cake.worldToLocal(hit.point));
-      normal.copy(hit.face.normal);
-    }
+  // Store the cut relative to the tier so lifting the cake never detaches a dent.
+  function makeBite(tier: Mesh, centre: Vector3, normal: Vector3) {
     const across = new Vector3().crossVectors(normal, new Vector3(.1, 1, .6)).normalize();
     const along = new Vector3().crossVectors(normal, across);
-    const lower = origin.y < 0;
-    for (let i = 0; i < scoopsPerBite; i++) {
-      const centre = origin.clone().addScaledVector(normal, .022);
+    const scoops = Array.from({ length: scoopsPerBite }, (_, i) => {
+      const offset = normal.clone().multiplyScalar(.022);
       if (i) {
-        centre.addScaledVector(across, (i === 1 ? 1 : -1) * randFloat(.093, .122));
-        centre.addScaledVector(along, randFloat(-.045, .045));
+        offset.addScaledVector(across, (i === 1 ? 1 : -1) * randFloat(.093, .122));
+        offset.addScaledVector(along, randFloat(-.045, .045));
       }
-      scoopAt(centre, i ? randFloat(.063, .09) : randFloat(.111, .133), lower);
-    }
+      return { offset, radius: i ? randFloat(.063, .09) : randFloat(.111, .133) };
+    });
+    return { tier, centre, normal, scoops, size: 0 };
+  }
 
+  function commit(bite: Bite) {
+    bites.push(bite);
+    if (bites.length > limit) bites.shift();
+    dirty = true;
+    const { centre, tier, normal } = bite;
+    origin.copy(centre).add(tier.position);
+    impactScale = Math.sqrt(bite.size);
     for (const [i, velocity] of particles.entries()) {
       velocity.set(randFloat(-1.5, 1.5), randFloat(.6, 2.2), randFloat(.6, 1.9));
       velocity.addScaledVector(normal, .9);
@@ -154,60 +174,144 @@ export function createBites(options: Options) {
     requestDraw();
   }
 
-  function scoopAt(centre: Vector3, radius: number, lower: boolean) {
-    const scoop = scoops[next];
-    const tier = tiers[lower ? 1 : 0];
-    tier.add(scoop);
-    scoop.position.copy(centre);
-    scoop.position.y -= tier.position.y;
-    holes[next].set(centre.x, centre.y, centre.z, radius);
-    scoop.scale.setScalar(radius);
-    scoop.visible = true;
-    count.value = Math.min(holes.length, count.value + 1);
-    next = (next + 1) % holes.length;
-    // Continue the coloured bands at their original height into the dent.
-    const { position, uv } = scoop.geometry.attributes;
-    const v = (lower ? .25 : .75) + scoop.position.y / (2 * thickness);
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, .5 + radius * (position.getX(i) + .55 * position.getZ(i)), v + radius * position.getY(i) / (2 * thickness));
-    }
-    uv.needsUpdate = true;
+  function pressSize(start: number, now: number) {
+    return 1 + 1.15 * smoothstep(now - start, previewDelay, fullPress);
   }
-  button.addEventListener('pointermove', hover);
-  button.addEventListener('pointerleave', hover);
-  options.flipButton.addEventListener('pointerenter', hover);
-  options.flipButton.addEventListener('pointerleave', hover);
-  button.addEventListener('click', bite);
+
+  function begin(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0 || press) return;
+    const hit = pick(event);
+    if (!hit?.face) return;
+    const tier = hit.object;
+    if (!(tier instanceof Mesh)) return;
+    const bite = makeBite(tier, tier.worldToLocal(hit.point), hit.face.normal);
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, start: performance.now(), bite };
+    button.setPointerCapture(event.pointerId);
+    requestDraw();
+  }
+
+  function cancel() {
+    if (!press) return;
+    press = undefined;
+    dirty = true;
+    requestDraw();
+  }
+
+  function move(event: PointerEvent) {
+    if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12) cancel();
+    hover(event);
+  }
+
+  function release(event: PointerEvent) {
+    if (!press || press.id !== event.pointerId) return;
+    const { bite, start } = press;
+    press = undefined;
+    bite.size = pressSize(start, performance.now());
+    commit(bite);
+  }
+
+  function activate(event: MouseEvent) {
+    // Pointer releases are handled above, including long taps with no synthetic click.
+    if (event.detail !== 0) return;
+    const index = keyboardIndex++ % 4;
+    const centre = new Vector3((index % 2 ? 1 : -1) * .32, thickness / 2, index < 2 ? -.16 : -.51);
+    const bite = makeBite(tiers[0], centre, new Vector3(0, 1, 0));
+    bite.size = 1;
+    commit(bite);
+  }
+
+  // One spare slot previews the press without evicting an old bite on cancellation.
+  const matrix = new Matrix4();
+  const centre = new Vector3();
+  function updateWalls() {
+    let index = 0;
+    function write(bite: Bite) {
+      for (const { offset, radius } of bite.scoops) {
+        centre.copy(bite.centre).addScaledVector(offset, bite.size);
+        centre.y = MathUtils.clamp(centre.y, -thickness / 2 - .05, thickness / 2 + .05);
+        centre.add(bite.tier.position);
+        const r = radius * bite.size;
+        holes[index].set(centre.x, centre.y, centre.z, r);
+        walls.setMatrixAt(index++, matrix.makeScale(r, r, r).setPosition(centre));
+      }
+    }
+    for (const bite of bites) write(bite);
+    if (press?.bite.size) write(press.bite);
+    count.value = walls.count = index;
+    walls.visible = index > 0;
+    walls.instanceMatrix.needsUpdate = true;
+    dirty = false;
+  }
+
+  // Follow the connected cut from the icing down. A hollow underneath
+  // unbroken icing still supports the decoration above it.
+  function depthAt(x: number, z: number) {
+    const surface = level.value + thickness / 2;
+    let y = surface;
+    let previous;
+    do {
+      previous = y;
+      for (let i = 0; i < count.value; i++) {
+        const hole = holes[i];
+        if (hole.y < 0) continue;
+        const span = hole.w ** 2 - (hole.x - x) ** 2 - (hole.z - z) ** 2;
+        if (span > (hole.y - y) ** 2) y = Math.min(y, hole.y - Math.sqrt(span));
+      }
+    } while (previous > y);
+    return Math.min(thickness, surface - y);
+  }
+
+  const events = new AbortController();
+  const { signal } = events;
+  button.addEventListener('pointerdown', begin, { signal });
+  button.addEventListener('pointermove', move, { signal });
+  button.addEventListener('pointerup', release, { signal });
+  button.addEventListener('pointercancel', cancel, { signal });
+  button.addEventListener('lostpointercapture', cancel, { signal });
+  button.addEventListener('pointerleave', hover, { signal });
+  button.addEventListener('click', activate, { signal });
+  button.addEventListener('contextmenu', event => { if (press) event.preventDefault(); }, { signal });
+  options.flipButton.addEventListener('pointerenter', hover, { signal });
+  options.flipButton.addEventListener('pointerleave', hover, { signal });
+  window.addEventListener('blur', cancel, { signal });
+  window.addEventListener('scroll', cancel, { signal, passive: true });
 
   function draw(intact: boolean, now: number) {
     if (button.hidden === intact) button.hidden = !intact;
-    if (!intact) hovered = false;
-    if (!intact && count.value) {
-      crumbs.visible = false;
-      for (const chunk of chunks) chunk.visible = false;
-      count.value = next = 0;
-      hitTime = -Infinity;
-      for (const scoop of scoops) scoop.visible = false;
+    if (!intact) {
+      hovered = false;
+      press = undefined;
+      if (bites.length || count.value) {
+        bites.length = keyboardIndex = 0;
+        crumbs.visible = false;
+        for (const chunk of chunks) chunk.visible = false;
+        hitTime = -Infinity;
+        dirty = true;
+      }
     }
-    if (!count.value) return false;
-    // The dent meshes move with their tiers. The shader cuts in cake coordinates.
+    if (press && now - press.start >= previewDelay) {
+      const size = pressSize(press.start, now);
+      if (size !== press.bite.size) dirty = true;
+      press.bite.size = size;
+    }
+    const growing = !!press && now - press.start < fullPress;
+    if (dirty || (count.value && level.value !== tiers[0].position.y)) updateWalls();
+    if (!count.value) return growing;
     level.value = tiers[0].position.y;
-    for (let i = 0; i < count.value; i++) {
-      holes[i].y = scoops[i].position.y + scoops[i].parent!.position.y;
-    }
     cake.updateWorldMatrix(true, false);
     viewToCake.copy(cake.matrixWorld).invert().multiply(camera.matrixWorld);
     const t = Math.max(0, (now - hitTime) / 1000);
     crumbs.visible = t < .92;
     for (const [i, chunk] of chunks.entries()) {
       chunk.visible = crumbs.visible;
+      if (!crumbs.visible) continue;
       const direction = i ? -1 : 1;
       chunk.position.copy(origin);
       chunk.position.x += direction * (i ? 1.14 : .83) * t;
       chunk.position.y += t * ((i ? 2.45 : 1.87) - 4.6 * t);
       chunk.position.z += 1.9 * t;
       chunk.rotation.set(4 * t, direction * (1.2 + t * 5), direction * t * 8);
-      chunk.scale.setScalar((i ? .21 : .145) * (1 - smoothstep(t, .5, .92)));
+      chunk.scale.setScalar(impactScale * (i ? .21 : .145) * (1 - smoothstep(t, .5, .92)));
     }
     if (crumbs.visible) {
       for (const [i, velocity] of particles.entries()) {
@@ -215,26 +319,24 @@ export function createBites(options: Options) {
         point.position.y -= 4.5 * t * t;
         point.rotation.set(i + 8 * t, i * 4 - t * 10, t * 15);
         const size = (i < 3 ? .058 : .008 + i % 5 * .005) * (1 - smoothstep(t, .44, .92));
-        point.scale.set(size, size * .72, size * .86);
+        point.scale.set(size, size * .72, size * .86).multiplyScalar(impactScale);
         point.updateMatrix();
         crumbs.setMatrixAt(i, point.matrix);
       }
       crumbs.instanceMatrix.needsUpdate = true;
     }
-    return crumbs.visible;
+    return crumbs.visible || growing;
   }
 
   return {
     draw,
+    depthAt,
     get hovered() { return hovered; },
     dispose() {
       button.hidden = true;
-      button.removeEventListener('pointermove', hover);
-      button.removeEventListener('pointerleave', hover);
-      options.flipButton.removeEventListener('pointerenter', hover);
-      options.flipButton.removeEventListener('pointerleave', hover);
-      button.removeEventListener('click', bite);
-      for (const scoop of scoops) scoop.geometry.dispose();
+      events.abort();
+      walls.dispose();
+      walls.geometry.dispose();
       for (const chunk of chunks) chunk.geometry.dispose();
       inside.dispose();
       crumbs.dispose();

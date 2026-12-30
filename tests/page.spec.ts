@@ -399,6 +399,41 @@ test.describe('hero cake interactions', () => {
     expect(await stem()).toEqual(six);
   });
 
+  test('a hold grows a bite under the six and a drag cancels the preview', async ({page}) => {
+    await page.clock.install();
+    await page.goto('/');
+    test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+    const flip = page.getByRole('button', {name: 'Flip the 6 on the cake'});
+    await expect(flip).toBeVisible();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));
+    const box = (await flip.boundingBox())!;
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height + 5);
+    await page.clock.runFor(450);
+    const top = async () => (await flip.boundingBox())!.y;
+    const rest = await top();
+    const y = rest + box.height + 4;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.clock.fastForward(140);
+    const small = await top();
+    await page.clock.fastForward(1100);
+    await page.clock.runFor(320);
+    expect(await top()).toBeGreaterThan(small + 8);
+    await page.mouse.move(x - 35, y);
+    await page.mouse.up();
+    await page.clock.runFor(48);
+    expect(await top()).toBeCloseTo(rest, 0);
+    await expect(page.locator('#cake-message')).toHaveText('We saved you a slice.');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.clock.fastForward(1300);
+    await page.mouse.up();
+    await page.clock.runFor(320);
+    expect(await top()).toBeGreaterThan(rest + 10);
+    await expect(page.locator('#cake-message')).toHaveText('We see you’ve already helped yourself.');
+  });
+
   test('a tap leaves a bite until the cake explodes', async ({page}) => {
     await page.addInitScript(preserveScene);
     await page.goto('/');
@@ -427,6 +462,11 @@ test.describe('hero cake interactions', () => {
     await expect.poll(red).toBeLessThan(195);
     await cake.press('Enter');
     await expect(message).toHaveText('We see you’ve already helped yourself.');
+    await expect.poll(red).toBeLessThan(195);
+    // Fill the remaining 22 slots on the lower tier. The very first cut stays.
+    for (let i = 0; i < 22; i++) {
+      await page.touchscreen.tap(70 + (i % 6) * 40, 621 + Math.floor(i / 6) * 3);
+    }
     await expect.poll(red).toBeLessThan(195);
     await page.locator('#whats-new').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
     await expect(cake).toBeHidden();

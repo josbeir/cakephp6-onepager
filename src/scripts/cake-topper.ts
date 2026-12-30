@@ -1,6 +1,7 @@
 import {
   ExtrudeGeometry, type Group, MathUtils, Mesh, MeshStandardMaterial, Path, Shape, SphereGeometry, type Texture,
 } from 'three';
+import { support } from './cake-support';
 
 function numeral(value: 6 | 0, mobile: boolean) {
   const shape = new Shape();
@@ -49,10 +50,11 @@ export function createTopper(mobile: boolean, relief: Texture | null, cap: numbe
   const zero = new Mesh(numeral(0, mobile), [vanilla, honey]);
   const point = new Mesh(new SphereGeometry(.047, 16, 12), vanilla);
   const spacing = .196;
-  // The six turns around its centre. The zero rocks on its foot.
+  // Keep the pivot of each numeral at its centre of rotation.
   six.geometry.translate(0, -.204, 0);
+  zero.geometry.translate(0, -.204, 0);
   six.position.set(-spacing, .212, -.18);
-  zero.position.set(spacing, .008, -.18);
+  zero.position.set(spacing, .212, -.18);
   point.position.set(0, .045, -.15);
 
   const piping = rosette(mobile);
@@ -74,7 +76,12 @@ export function createTopper(mobile: boolean, relief: Texture | null, cap: numbe
   }
   // The explosion can be prepared mid-flip. Keep its pieces in the original pose.
   const fragments = decorations.map(mesh => mesh.clone());
-  const rest = six.position.clone();
+  const supports = [
+    support(six, .15, .14, .212),
+    support(zero, .152, .212, .212),
+    support(point, .047, .047, .045),
+    ...decorations.slice(3).map(mesh => support(mesh, mesh.scale.x * .7, mesh.scale.x, 0)),
+  ];
   let started: number | undefined;
 
   return {
@@ -82,29 +89,31 @@ export function createTopper(mobile: boolean, relief: Texture | null, cap: numbe
     flip() {
       started ??= performance.now();
     },
-    animate(now: number, progress: number) {
-      if (started === undefined) return false;
+    animate(now: number, progress: number, frameMs: number, depth: (x: number, z: number) => number) {
+      const weight = 1 - MathUtils.smoothstep(progress, 0, 1);
+      let moving = false;
+      for (const step of supports) {
+        if (step(depth, frameMs / 1000, weight)) moving = true;
+      }
+      if (started === undefined) return moving;
       const t = (now - started) / 1000;
       if (t >= 1.8 || progress >= 1) {
         started = undefined;
-        six.position.copy(rest);
-        six.rotation.z = zero.rotation.z = 0;
-        return false;
+        return true;
       }
       // Hop over, pause at 9.0, then spring back. Fade the motion before
       // the intact upper tier hands off to the individual slices.
-      const weight = 1 - MathUtils.smoothstep(progress, 0, 1);
       const up = Math.min(t / .38, 1);
       const back = MathUtils.clamp((t - 1.04) / .4, 0, 1);
       const jump = 4 * (up * (1 - up) + back * (1 - back));
       const turn = MathUtils.smoothstep(up, 0, 1) - MathUtils.smoothstep(back, 0, 1);
       const settle = Math.max(0, t - 1.44);
       const spring = Math.sin(settle * 27) * Math.exp(-10 * settle);
-      six.position.x = rest.x - weight * .037 * jump;
-      six.position.y = rest.y + weight * (.095 * jump + .032 * Math.abs(spring));
-      six.rotation.z = weight * (Math.PI * turn - .25 * spring);
+      six.position.x -= weight * .037 * jump;
+      six.position.y += weight * (.095 * jump + .032 * Math.abs(spring));
+      six.rotation.z += weight * (Math.PI * turn - .25 * spring);
       const wobble = Math.max(0, t - .31);
-      zero.rotation.z = -weight * .23 * Math.sin(wobble * 25) * Math.exp(-3.8 * wobble);
+      zero.rotation.z -= weight * .23 * Math.sin(wobble * 25) * Math.exp(-3.8 * wobble);
       return true;
     },
     addTo(group: Group, from: number, to: number, intact: boolean) {

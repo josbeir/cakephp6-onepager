@@ -91,6 +91,7 @@ export function createToppings(glaze: MeshStandardMaterial, start: number, end: 
 
   return {
     decorate,
+    surfaces: [syrup, candy],
     topper,
     dispose() {
       for (const { edge, sprinkles } of parts) {

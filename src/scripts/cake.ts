@@ -227,6 +227,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   }
 
   const bites = createBites({
+    surfaces: [...upperMaterials, shadedCream, ...toppings.surfaces],
     cake, camera, canvasSize, sponge, relief, start, end, bevel, makeWedge, tiers: [top, base], requestDraw, flipButton,
     button: stage.querySelector<HTMLButtonElement>('.cake-hit')!,
   });
@@ -306,9 +307,9 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     cake.rotation.z = tilt - Math.sin(phase * .8) * strength * .029;
     const lifting = separateTiers(charge, frameMs);
     const fracture = progress * burstDuration / layers[0].delay;
-    const flipping = toppings.topper.animate(now, fracture);
-    if (flipping) renderer.shadowMap.needsUpdate = true;
     const flying = bites.draw(fracture <= 1, now);
+    const moving = toppings.topper.animate(now, fracture, frameMs, bites.depthAt);
+    if (moving) renderer.shadowMap.needsUpdate = true;
     lightGlaze(charge, assembly, now);
     const wind = ribbon.draw(phaseTime, charge, progress, assembly);
     cake.visible = progress < 1 || assembly > 0;
@@ -346,7 +347,7 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     else if (cake.visible) drawCake(progress);
     renderer.render(scene, camera);
     placeFlipButton(fracture < 1, pixels);
-    return flying || wind || lifting || flipping;
+    return flying || wind || lifting || moving;
   }
 
   function assemble(progress: number) {
