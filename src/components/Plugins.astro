@@ -1,0 +1,19 @@
+---
+import { asset } from '../asset';
+import { plugins } from '../data/plugins';
+import Headline from './Headline.astro';
+import Icon from './Icon.astro';
+---
+<section class="section wrap ecosystem" id="ecosystem" aria-labelledby="ecosystem-title">
+  <Headline id="ecosystem-title" first="Meet the" second="ecosystem."/>
+  <ul class="plugin-links">
+    {plugins.map(plugin =>
+      <li>
+        <a href={'https://github.com/cakephp/' + plugin.repo} aria-label={plugin.name + ' on GitHub'}>
+          <img loading="lazy" decoding="async" width="64" height="64" alt="" src={asset(`plugins/${plugin.icon}.svg`)}/>
+          <span>{plugin.name} <Icon name="link" size={14}/></span>
+        </a>
+      </li>
+    )}
+  </ul>
+</section>

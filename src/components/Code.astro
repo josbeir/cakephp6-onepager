@@ -1,0 +1,9 @@
+---
+import { codeToTokens } from 'shiki';
+
+interface Props { code: string; highlight?: number[] }
+const { code, highlight = [] } = Astro.props;
+const { tokens } = await codeToTokens('<?php\n' + code, { lang: 'php', theme: 'github-dark' });
+const lines = tokens.slice(1);
+---
+<pre class="source" tabindex="0"><code>{lines.map((line, i) => <span class:list={['line', { marked: highlight.includes(i + 1) }]}>{line.map(token => <span style={{color: token.color?.toLowerCase() === '#6a737d' ? '#9a9da7' : token.color}}>{token.content}</span>)}{i < lines.length - 1 && '\n'}</span>)}</code></pre>

@@ -1,0 +1,273 @@
+import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+for (const [width, height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,640]]) {
+  test('layout at ' + width, async ({ page }) => {
+    await page.setViewportSize({width,height});
+    await page.goto('/');
+    await expect(page.locator('body')).toHaveClass(/ready/);
+    await expect(page.locator('h1')).toHaveCSS('text-align','center');
+    await expect(page.locator('img.cake')).toHaveJSProperty('naturalWidth', 1200);
+    expect(await page.locator('.stage').evaluate(stage => {
+      const area = stage.getBoundingClientRect();
+      const actions = document.querySelector('.intro .actions')!.getBoundingClientRect();
+      return area.top > actions.bottom && Math.abs(area.left + area.width / 2 - innerWidth / 2) < 1;
+    })).toBe(true);
+    await expect(page.locator('h1')).toBeInViewport();
+    await expect(page.locator('.hero .primary')).toBeInViewport();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect(await page.locator('h1, h2.headline span').evaluateAll(lines => lines.every(line => {
+      const rect = line.getBoundingClientRect();
+      return rect.x >= 0 && rect.right <= innerWidth;
+    }))).toBe(true);
+    if (width < 741) {
+      await page.locator('#menu').click();
+      await page.locator('#nav a[href="#upgrade"]').click();
+      await expect(page.locator('#nav')).toBeHidden();
+      await expect(page.locator('.checklist')).toBeInViewport();
+    }
+  });
+}
+
+test('scrolling updates the editor, preserves comparisons and handles reverse navigation', async ({page}) => {
+  await page.goto('/#routing');
+  const routing = page.locator('[data-for="routing"]');
+  await routing.getByText('5.x',{exact:true}).click();
+  await expect(routing.locator('.selected code')).toContainText('$routes->get');
+  await page.locator('.rail a[href="#events"]').click();
+  await expect(page.locator('[data-for="events"]')).toBeInViewport();
+  await expect(routing).toBeHidden();
+  await page.locator('.rail a[href="#routing"]').click();
+  await expect(routing.locator('.selected code')).toContainText('$routes->get');
+  await routing.getByText('6.0',{exact:true}).click();
+  await expect(routing.locator('.selected code')).toContainText('#[Get');
+});
+
+test('all seven attribute chapters use 6.0 examples and link to the Book', async ({page}) => {
+  await page.goto('/');
+  const chapters = page.locator('#attributes');
+  await expect(chapters.locator('.rail a')).toHaveCount(7);
+  await expect(chapters.locator('.story a[href^="https://book.cakephp.org/6.x/"]')).toHaveCount(7);
+  await expect(chapters.locator('[data-version="6"]')).toHaveText(Array(7).fill('6.0'));
+  await chapters.locator('.rail a[href="#commands"]').click();
+  await expect(chapters.locator('[data-for="commands"] .selected code')).toContainText('#[AsCommand');
+});
+
+test('entity inspectors validate, patch and serialize', async ({page}) => {
+  await page.goto('/');
+  for (const id of ['validation','assignment','output']) {
+    await page.locator('.rail a[href="#'+id+'"]').click();
+    const inspector = page.locator('[data-for="'+id+'"] .inspector');
+    await expect(inspector).toBeInViewport();
+    if (id === 'validation') {
+      await inspector.locator('input').fill('bad');
+      await expect(inspector.locator('output')).toContainText('Enter a valid');
+      await inspector.locator('input').fill('ada@example.org');
+      await expect(inspector.locator('output')).toContainText('Valid email');
+    } else {
+      await inspector.locator('button').click();
+      await expect(inspector.locator('output')).toContainText(id === 'output' ? 'display_name' : 'admin rejected');
+    }
+  }
+});
+
+test('queries, examples and checklist work with reduced motion', async ({page}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#queries');
+  await expect(page.locator('.dock')).toHaveCount(0);
+  await expect(page.locator('#splat-toggle')).toBeHidden();
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await page.locator('#operator').selectOption('between');
+  await page.locator('#upper').fill('3000');
+  await expect(page.locator('#new-query')).toContainText('between(1000, 3000)');
+  await expect(page.locator('#sql')).toContainText('BETWEEN :v0 AND :v1');
+  await page.locator('#operator').selectOption('like');
+  await page.locator('#value').fill("author's");
+  await expect(page.locator('#new-query')).toContainText("author\\'s");
+  await page.locator('#resolve').click();
+  await expect(page.locator('#resolution')).toContainText('Ready');
+  for (const card of await page.locator('.example').all()) {
+    const output = card.locator('output');
+    const before = await output.innerText();
+    await card.locator('button').click();
+    await expect(output).not.toHaveText(before);
+  }
+  await page.getByRole('checkbox').first().check();
+  await page.reload();
+  await expect(page.locator('#progress')).toHaveText('1 / 5');
+});
+
+test('static HTML provides both versions without JavaScript', async ({browser, baseURL}) => {
+  const page = await browser.newPage({ javaScriptEnabled:false, baseURL });
+  await page.goto('/');
+  await expect(page.locator('[data-for="routing"] .snippet:visible')).toHaveCount(2);
+  await expect(page.locator('.enhanced-only:visible')).toHaveCount(0);
+  await page.close();
+});
+
+test('critical and serious accessibility issues', async ({page}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const results = await new AxeBuilder({page}).analyze();
+  expect(results.violations.filter(v => ['serious','critical'].includes(v.impact ?? ''))).toEqual([]);
+});
+
+test('keyboard navigation and disclosure controls', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  const menu = page.locator('#menu');
+  await menu.press('Enter');
+  await expect(page.locator('#nav')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(page.locator('#nav')).toBeHidden();
+  await page.locator('summary').first().press('Enter');
+  await expect(page.locator('details p').first()).toBeVisible();
+});
+
+test('project symbols stay in the ecosystem and link to their repositories', async ({page}) => {
+  await page.goto('/');
+  await expect(page.locator('.announcement')).toHaveText('Announcing');
+  await expect(page.getByRole('heading', {level:1})).toHaveAccessibleName('CakePHP 6.0');
+  await expect(page.locator('.plugin-links a')).toHaveCount(8);
+  await expect(page.locator('.hero img[src^="/plugins/"]')).toHaveCount(0);
+  const icons = await page.locator('.plugin-links img').evaluateAll(elements => elements.map(el => el.getAttribute('src')));
+  expect(new Set(icons).size).toBe(8);
+  expect(icons).toHaveLength(8);
+  const repos = ['bake','debug_kit','migrations','queue','authentication','authorization','chronos','elastic-search'];
+  for (const repo of repos) {
+    await expect(page.locator('.plugin-links a[href="https://github.com/cakephp/' + repo + '"]')).toHaveCount(1);
+  }
+});
+
+// Read the rendered pixels, including transparent areas, without changing production rendering.
+function preserveScene() {
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: WebGLContextAttributes) {
+    return get.call(this, type, type === 'webgl2' ? { ...options, preserveDrawingBuffer: true } : options);
+  } as typeof get;
+}
+
+test.describe('hero cake interactions', () => {
+  test.use({ hasTouch: true, viewport: {width: 390, height: 844} });
+
+  test('a tap leaves a bite until the cake explodes', async ({page}) => {
+    await page.addInitScript(preserveScene);
+    await page.goto('/');
+    test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+    const cake = page.getByRole('button', {name: 'Take a bite of the cake'});
+    await expect(cake).toBeVisible();
+    const target = await cake.evaluate(el => {
+      const area = el.getBoundingClientRect();
+      return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height * .12) };
+    });
+    // The sponge under the glaze is darker even at the brightest point of the lighting cycle.
+    const red = () => page.locator('.stage canvas').evaluate((el: HTMLCanvasElement, {x,y}) => {
+      const gl = el.getContext('webgl2')!;
+      const data = new Uint8Array(5 * 5 * 4);
+      const px = Math.floor(x * el.width / innerWidth);
+      const py = el.height - 1 - Math.floor(y * el.height / innerHeight);
+      gl.readPixels(px - 2, py - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return data.filter((_, i) => i % 4 === 0).reduce((a,b) => a + b) / 25;
+    }, target);
+    await expect.poll(red).toBeGreaterThan(205);
+    await page.touchscreen.tap(target.x, target.y);
+    await expect.poll(red).toBeLessThan(195);
+    await cake.press('Enter');
+    await expect.poll(red).toBeLessThan(195);
+    await page.locator('#whats-new').evaluate(el => el.scrollIntoView());
+    await expect(cake).toBeHidden();
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(cake).toBeVisible();
+    await expect.poll(red).toBeGreaterThan(205);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(cake).toBeHidden();
+  });
+});
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test('one fixed Three.js scene follows scroll and reverses at ' + width, async ({page}) => {
+    await page.setViewportSize({width, height});
+    await page.addInitScript(preserveScene);
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+    const canvas = page.locator('.stage.webgl canvas');
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveCSS('position', 'fixed');
+    await expect(canvas).toHaveCSS('pointer-events', 'none');
+    const title = await page.locator('#whats-new h2').evaluate(el => el.getBoundingClientRect().top + scrollY);
+    const go = (offset: number) => page.evaluate(y => scrollTo(0, y), title - height * offset);
+    const pixels = () => canvas.evaluate((el: HTMLCanvasElement) => {
+      const gl = el.getContext('webgl2')!;
+      const data = new Uint8Array(el.width * el.height * 4);
+      gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      let count = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) count++;
+      return count;
+    });
+    await expect.poll(pixels).toBeGreaterThan(10000);
+    await go(.60);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(page.locator('canvas')).toHaveCount(1);
+    expect(await canvas.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+    const toggle = page.getByRole('button', {name:'Splatters'});
+    const withSplats = await pixels();
+    await toggle.click();
+    await expect.poll(pixels).toBeLessThan(withSplats);
+    expect(await pixels()).toBeGreaterThan(1000);
+    await toggle.click();
+    await expect.poll(pixels).toBe(withSplats);
+    await go(.03);
+    await expect.poll(pixels).toBe(0);
+    await go(.60);
+    await expect.poll(pixels).toBeGreaterThan(1000);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator('.closing-cake')).toBeInViewport();
+    await expect.poll(pixels).toBeGreaterThan(10000);
+    await expect(page.locator('canvas')).toHaveCount(1);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(pixels).toBeGreaterThan(50000);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+test('the splatter toggle persists and respects reduced motion', async ({page}) => {
+  await page.goto('/');
+  test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+  const toggle = page.getByRole('button', {name:'Splatters'});
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#attributes').evaluate(el => el.scrollIntoView());
+  await expect(toggle).toBeInViewport();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.press('Space');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('canvas')).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(toggle).toBeHidden();
+  await expect(page.locator('canvas')).toHaveCount(0);
+});
+
+test('search metadata and the primary example link work without JavaScript', async ({browser, baseURL}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL });
+  try {
+    await page.goto('./');
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+    expect(canonical).toBeTruthy();
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', canonical!);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', new URL('social.png', canonical!).href);
+    const schema = await page.locator('script[type="application/ld+json"]').textContent();
+    expect(JSON.parse(schema!).url).toBe(canonical);
+    const sitemap = await page.locator('link[rel="sitemap"]').getAttribute('href');
+    expect(await (await page.request.get(sitemap!)).text()).toContain(`<loc>${canonical}</loc>`);
+    await page.getByRole('link', {name:'Try the examples'}).click();
+    await expect(page.locator('#routing')).toBeInViewport();
+    await expect(page.locator('#routing .snippet:visible')).toHaveCount(2);
+  } finally {
+    await page.close();
+  }
+});

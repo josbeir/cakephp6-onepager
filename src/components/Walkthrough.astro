@@ -1,0 +1,48 @@
+---
+import { book, type Chapter } from '../data/features';
+import Code from './Code.astro';
+import Icon from './Icon.astro';
+interface Props { chapters: Chapter[]; label: string }
+const { chapters, label } = Astro.props;
+---
+<div class="walk" data-walk>
+  <nav class="rail" aria-label={label}>
+    {chapters.map(c => <a href={'#'+c.id}>{c.title}</a>)}
+  </nav>
+  <div class="steps">
+    {chapters.map((c, i) => <article id={c.id} data-step>
+      <div class="story">
+        <div class="tag">{String(i+1).padStart(2,'0')} / {String(chapters.length).padStart(2,'0')}</div>
+        <h3>{c.title}</h3>
+        <p>{c.summary}</p>
+        <p class="note">{c.note}</p>
+        <a class="text-link" href={book + c.docs} aria-label={`Read the docs for ${c.title}`}>
+          Read the docs <Icon name="link" size={16}/>
+        </a>
+      </div>
+      <div class="panel window" data-editor data-for={c.id}>
+        <div class="bar">
+          <span class="filename"><span class="php">php</span>{c.file}</span>
+          <div class="versions enhanced-only" role="group" aria-label={'Compare '+c.title}>
+            <button data-version="5" aria-pressed="false">5.x</button>
+            <button data-version="6" aria-pressed="true">6.0</button>
+          </div>
+          <button class="copy enhanced-only" aria-label="Copy code" title="Copy code"><Icon name="copy"/><Icon name="check"/></button>
+        </div>
+        {[c.previous, c.current].map((snippet, index) =>
+          <div class="snippet" data-code={index + 5}>
+            <strong class="fallback">CakePHP {index === 0 ? '5.x' : '6.0'}</strong>
+            <Code code={snippet} highlight={index ? snippet.split('\n').flatMap((line,n)=> line.includes('#[') ? [n+1] : []) : []}/>
+          </div>
+        )}
+        {c.demo && <div class="inspector enhanced-only" data-demo={c.demo}>
+          <div class="demo-title">Entity inspector · {c.demo}</div>
+          {c.demo === 'validate' && <label>Email <input type="email" required maxlength="254" value="ada@example.org" autocomplete="off"/></label>}
+          {c.demo === 'patch' && <button class="small-button">Patch email and role</button>}
+          {c.demo === 'serialize' && <button class="small-button">Serialize user</button>}
+          <output aria-live="polite"></output>
+        </div>}
+      </div>
+    </article>)}
+  </div>
+</div>

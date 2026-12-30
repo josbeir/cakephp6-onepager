@@ -1,0 +1,25 @@
+---
+import { asset } from '../asset';
+import Icon from './Icon.astro';
+import { migration, release } from '../data/features';
+---
+<section class="hero" aria-labelledby="headline">
+  <div class="ribbon"></div>
+  <div class="wrap hero-grid">
+    <div class="intro">
+      <p class="announcement">Announcing</p>
+      <h1 id="headline" class="headline">CakePHP <em>{release.version}</em></h1>
+      <p class="pitch">Compare CakePHP 5.x and 6.0 with examples of <strong>PHP attributes</strong>, typed entities and reusable query predicates.</p>
+      <div class="actions">
+        <a class="button primary" href="#routing">Try the examples <Icon name="down"/></a>
+        <a class="guide-link" href={migration}>Migration guide <Icon name="link" size={16}/></a>
+      </div>
+    </div>
+    <div class="cake-track">
+      <div class="stage">
+        <button type="button" class="cake-hit" aria-label="Take a bite of the cake" hidden></button>
+        <img class="cake" src={asset('cake.webp')} width="1200" height="992" alt="" fetchpriority="high"/>
+      </div>
+    </div>
+  </div>
+</section>

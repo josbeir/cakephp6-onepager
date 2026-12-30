@@ -1,0 +1,32 @@
+{
+  "name": "cakephp-6-announcement",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "build:preview": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "test": "playwright test",
+    "test:unit": "node --test tests/*.test.ts",
+    "render:cake": "node scripts/cake-textures.ts && node scripts/render-cake.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "astro": "7.5.3",
+    "gsap": "^3.14.2",
+    "sharp": "^0.35.6",
+    "shiki": "4.8.2",
+    "three": "^0.186.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "26.6.6",
+    "@types/three": "^0.186.0",
+    "playwright": "1.66.1",
+    "typescript": "6.0.3"
+  }
+}
