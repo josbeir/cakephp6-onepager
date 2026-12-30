@@ -8,8 +8,8 @@ export function setupCakeScroll(hero: HTMLElement) {
   const key = 'cakephp-6:splatters';
   let enabled = true;
   try { enabled = localStorage.getItem(key) !== 'off'; } catch { /* Storage is optional. */ }
-  let cake: ReturnType<typeof import('./cake').createCake>;
-  let disposed = false;
+  let cake: Awaited<ReturnType<typeof import('./cake').createCake>>;
+  const controller = new AbortController();
   let startCenter = 0;
   let burstAt = 0;
   let travel = 0;
@@ -79,15 +79,31 @@ export function setupCakeScroll(hero: HTMLElement) {
     requestDraw();
   }
 
-  void import('./cake').then(({ createCake }) => {
-    if (disposed) return;
-    cake = createCake(stage, requestDraw);
-    if (!cake) return;
-    toggle.setAttribute('aria-pressed', String(enabled));
-    toggle.hidden = false;
-    toggle.addEventListener('click', changePreference);
-    measure();
-  }).catch(() => { /* Keep the poster if WebGL is unavailable. */ });
+  async function loadScene() {
+    const { signal } = controller;
+    stage.setAttribute('aria-busy', 'true');
+    try {
+      const { createCake } = await import('./cake');
+      if (signal.aborted) return;
+      cake = await createCake(stage, requestDraw, signal);
+      if (!cake) return;
+      measure();
+      // Reveal the canvas only after the first fully textured frame.
+      cancelAnimationFrame(frame);
+      draw(performance.now());
+      stage.classList.add('webgl');
+      toggle.setAttribute('aria-pressed', String(enabled));
+      toggle.hidden = false;
+      toggle.addEventListener('click', changePreference);
+    } catch {
+      cake?.dispose();
+      cake = undefined;
+      requestDraw();
+    } finally {
+      if (!signal.aborted) stage.removeAttribute('aria-busy');
+    }
+  }
+  void loadScene();
   const observer = new ResizeObserver(measure);
   observer.observe(hero);
   const pageSize = new ResizeObserver(requestDraw);
@@ -97,7 +113,8 @@ export function setupCakeScroll(hero: HTMLElement) {
   window.addEventListener('scroll', requestDraw, { passive: true });
   measure();
   return () => {
-    disposed = true;
+    controller.abort();
+    stage.removeAttribute('aria-busy');
     clearTimeout(idleTimer);
     cancelAnimationFrame(frame);
     document.removeEventListener('visibilitychange', requestDraw);

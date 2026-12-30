@@ -85,11 +85,17 @@ type Frame = {
   closingWidth: number;
 };
 
-export function createCake(stage: HTMLElement, requestDraw: () => void) {
+export async function createCake(stage: HTMLElement, requestDraw: () => void, signal: AbortSignal) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) return;
+  const loader = new TextureLoader();
+  const [relief, sponge] = await Promise.all([
+    loader.loadAsync(asset('glaze.webp')),
+    loader.loadAsync(asset('sponge.webp')),
+  ]);
+  if (signal.aborted) return;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -99,18 +105,8 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
   const cake = new Group();
   cake.rotation.set(Math.PI / 10, 0, Math.PI / 40, 'ZXY');
   scene.add(cake);
-  let disposed = false;
-  const loader = new TextureLoader();
-  let loaded = 0;
-  const repaint = () => {
-    if (disposed || ++loaded < 2) return;
-    if (last) draw(last, 0);
-    stage.classList.add('webgl');
-  };
-  const relief = loader.load(asset('glaze.webp'), repaint);
   relief.wrapS = relief.wrapT = RepeatWrapping;
   relief.anisotropy = 4;
-  const sponge = loader.load(asset('sponge.webp'), repaint);
   sponge.colorSpace = SRGBColorSpace;
   const glaze = new MeshPhysicalMaterial({
     color: 0xea2135, roughness: .43, clearcoat: .24, clearcoatRoughness: .39,
@@ -215,10 +211,14 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
     const idle = charge < 1 || assembly === 1;
     if (idle && previousIdle) phaseTime += Math.min(200, now - previousIdle) / 1000;
     previousIdle = idle ? now : 0;
-    const balance = Math.sin(phaseTime * 2 * Math.PI / 26) * (1 - MathUtils.smoothstep(charge, 0, .45));
-    softbox.intensity = .85 + .26 * balance;
-    rim.intensity = 6 - 1.2 * balance;
-    ambient.intensity = 1.14 + .05 * balance;
+    // Let the reflection slide over the textured glaze without moving the key
+    // light or the cake's shadows. Return to the fixed rig before the burst.
+    const arc = phaseTime * 2 * Math.PI / 24 - .68;
+    const weight = 1 - MathUtils.smoothstep(charge, 0, .55);
+    softbox.position.x = -.94 + weight * (.64 + .71 * Math.sin(arc));
+    softbox.position.y = 2.5 + weight * (.25 + .16 * Math.cos(arc));
+    softbox.intensity = .85 + weight * .75;
+    rim.intensity = 6 - weight * (.45 + .6 * Math.sin(arc));
   }
 
   const splatters = createSplatters(sponge, makeWedge);
@@ -346,7 +346,6 @@ export function createCake(stage: HTMLElement, requestDraw: () => void) {
   return {
     draw, resize,
     dispose() {
-      disposed = true;
       ribbon.dispose();
       bites.dispose();
       splatters.dispose();

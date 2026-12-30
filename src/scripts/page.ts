@@ -45,4 +45,8 @@ document.querySelector('.cake-hit')!.addEventListener('cake-bite', () => {
 });
 
 document.body.classList.add('ready');
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void import('./motion');
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const stage = document.querySelector<HTMLElement>('.stage')!;
+  stage.setAttribute('aria-busy', 'true');
+  void import('./motion').catch(() => stage.removeAttribute('aria-busy'));
+}

@@ -163,6 +163,30 @@ function preserveScene() {
   } as typeof get;
 }
 
+test('the pie loader waits for the textures and falls back when one fails', async ({ page }) => {
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/glaze.webp', async route => {
+    await delayed;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+  const loader = page.locator('.cake-loader');
+  await expect(loader).toBeVisible();
+  await expect(page.locator('.cake')).toBeHidden();
+  await expect(page.locator('.hero .primary')).toBeVisible();
+  release();
+  await expect(page.locator('.webgl canvas')).toBeVisible();
+  await expect(loader).toBeHidden();
+
+  await page.route('**/sponge.webp', route => route.abort());
+  await page.reload();
+  await expect(page.locator('.ready .stage:not([aria-busy]) .cake')).toBeVisible();
+  await expect(loader).toBeHidden();
+  await expect(page.locator('canvas')).toHaveCount(0);
+});
+
 test('moving across the hero lifts the nearest ribbon curl independently', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.addInitScript(preserveScene);
