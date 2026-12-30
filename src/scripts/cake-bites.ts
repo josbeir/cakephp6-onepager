@@ -23,6 +23,7 @@ interface Options {
   start: number;
   end: number;
   button: HTMLButtonElement;
+  flipButton: HTMLButtonElement;
   requestDraw: () => void;
 }
 
@@ -111,7 +112,7 @@ export function createBites(options: Options) {
 
   function hover(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
-    const hit = event.type !== 'pointerleave' && !!pick(event);
+    const hit = event.type !== 'pointerleave' && (event.target === options.flipButton || !!pick(event));
     button.style.cursor = hit ? 'pointer' : 'default';
     if (hovered === hit) return;
     hovered = hit;
@@ -174,6 +175,8 @@ export function createBites(options: Options) {
   }
   button.addEventListener('pointermove', hover);
   button.addEventListener('pointerleave', hover);
+  options.flipButton.addEventListener('pointerenter', hover);
+  options.flipButton.addEventListener('pointerleave', hover);
   button.addEventListener('click', bite);
 
   function draw(intact: boolean, now: number) {
@@ -228,6 +231,8 @@ export function createBites(options: Options) {
       button.hidden = true;
       button.removeEventListener('pointermove', hover);
       button.removeEventListener('pointerleave', hover);
+      options.flipButton.removeEventListener('pointerenter', hover);
+      options.flipButton.removeEventListener('pointerleave', hover);
       button.removeEventListener('click', bite);
       for (const scoop of scoops) scoop.geometry.dispose();
       for (const chunk of chunks) chunk.geometry.dispose();

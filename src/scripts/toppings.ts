@@ -47,7 +47,7 @@ export function createToppings(glaze: MeshStandardMaterial, start: number, end: 
   const sugar = new CapsuleGeometry(.007, .023, 1, mobile ? 4 : 5);
   const candy = new MeshStandardMaterial({ roughness: .48 });
   const syrup = glaze.clone();
-  const topper = createTopper(mobile, glaze.bumpMap);
+  const topper = createTopper(mobile, glaze.bumpMap, cap);
   syrup.side = DoubleSide;
   const parts: { edge: Mesh; sprinkles: InstancedMesh }[] = [];
 
@@ -84,13 +84,14 @@ export function createToppings(glaze: MeshStandardMaterial, start: number, end: 
       sprinkles.setColorAt(i, color);
     });
     group.add(edge, sprinkles);
-    topper.addTo(group, from, to, cap);
+    topper.addTo(group, from, to, from === start && to === end);
     parts.push({ edge, sprinkles });
     return group;
   }
 
   return {
     decorate,
+    topper,
     dispose() {
       for (const { edge, sprinkles } of parts) {
         edge.geometry.dispose();

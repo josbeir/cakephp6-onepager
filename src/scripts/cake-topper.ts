@@ -1,5 +1,5 @@
 import {
-  ExtrudeGeometry, type Group, Mesh, MeshStandardMaterial, Path, Shape, SphereGeometry, type Texture,
+  ExtrudeGeometry, type Group, MathUtils, Mesh, MeshStandardMaterial, Path, Shape, SphereGeometry, type Texture,
 } from 'three';
 
 function numeral(value: 6 | 0, mobile: boolean) {
@@ -40,7 +40,7 @@ function rosette(mobile: boolean) {
   return geo;
 }
 
-export function createTopper(mobile: boolean, relief: Texture | null) {
+export function createTopper(mobile: boolean, relief: Texture | null, cap: number) {
   const vanilla = new MeshStandardMaterial({
     color: 0xfff8ea, roughness: .63, emissive: 0x423626, bumpMap: relief, bumpScale: 1.4,
   });
@@ -49,7 +49,9 @@ export function createTopper(mobile: boolean, relief: Texture | null) {
   const zero = new Mesh(numeral(0, mobile), [vanilla, honey]);
   const point = new Mesh(new SphereGeometry(.047, 16, 12), vanilla);
   const spacing = .196;
-  six.position.set(-spacing, .008, -.18);
+  // The six turns around its centre. The zero rocks on its foot.
+  six.geometry.translate(0, -.204, 0);
+  six.position.set(-spacing, .212, -.18);
   zero.position.set(spacing, .008, -.18);
   point.position.set(0, .045, -.15);
 
@@ -66,16 +68,51 @@ export function createTopper(mobile: boolean, relief: Texture | null) {
     flower(-.28, -.08, .045, 0xa284ff), flower(.174, -.14, .078, 0x55d6ba),
     flower(.087, -.066, .052, 0xff7595), flower(.248, -.215, .055, 0xffce52),
   ];
+  for (const mesh of decorations) {
+    mesh.position.y += cap;
+    mesh.castShadow = mesh.receiveShadow = true;
+  }
+  // The explosion can be prepared mid-flip. Keep its pieces in the original pose.
+  const fragments = decorations.map(mesh => mesh.clone());
+  const rest = six.position.clone();
+  let started: number | undefined;
+
   return {
-    addTo(group: Group, from: number, to: number, cap: number) {
+    six,
+    flip() {
+      started ??= performance.now();
+    },
+    animate(now: number, progress: number) {
+      if (started === undefined) return false;
+      const t = (now - started) / 1000;
+      if (t >= 1.8 || progress >= 1) {
+        started = undefined;
+        six.position.copy(rest);
+        six.rotation.z = zero.rotation.z = 0;
+        return false;
+      }
+      // Hop over, pause at 9.0, then spring back. Fade the motion before
+      // the intact upper tier hands off to the individual slices.
+      const weight = 1 - MathUtils.smoothstep(progress, 0, 1);
+      const up = Math.min(t / .38, 1);
+      const back = MathUtils.clamp((t - 1.04) / .4, 0, 1);
+      const jump = 4 * (up * (1 - up) + back * (1 - back));
+      const turn = MathUtils.smoothstep(up, 0, 1) - MathUtils.smoothstep(back, 0, 1);
+      const settle = Math.max(0, t - 1.44);
+      const spring = Math.sin(settle * 27) * Math.exp(-10 * settle);
+      six.position.x = rest.x - weight * .037 * jump;
+      six.position.y = rest.y + weight * (.095 * jump + .032 * Math.abs(spring));
+      six.rotation.z = weight * (Math.PI * turn - .25 * spring);
+      const wobble = Math.max(0, t - .31);
+      zero.rotation.z = -weight * .23 * Math.sin(wobble * 25) * Math.exp(-3.8 * wobble);
+      return true;
+    },
+    addTo(group: Group, from: number, to: number, intact: boolean) {
       // Each decoration stays attached to the slice underneath its base.
-      for (const original of decorations) {
-        const { x, z } = original.position;
+      for (const mesh of intact ? decorations : fragments) {
+        const { x, z } = mesh.position;
         const angle = Math.atan2(-z, x);
         if (angle < from || angle >= to) continue;
-        const mesh = original.clone();
-        mesh.position.y += cap;
-        mesh.castShadow = mesh.receiveShadow = true;
         group.add(mesh);
       }
     },

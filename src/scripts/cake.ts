@@ -205,8 +205,29 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   function makeWedge(lower: boolean) {
     return new Mesh(slice(0, .68, .01, lower, mobile).translate(-.6, 0, .2), lower ? lowerMaterials : upperMaterials);
   }
+  const flipButton = stage.querySelector<HTMLButtonElement>('.flip-hit')!;
+  const projected = new Vector3();
+  function flip() {
+    toppings.topper.flip();
+    requestDraw();
+  }
+  flipButton.addEventListener('click', flip);
+
+  // Match a keyboard- and touch-accessible target to the rendered numeral,
+  // including when the canvas extends behind the mobile browser controls.
+  function placeFlipButton(intact: boolean, pixels: number) {
+    if (flipButton.hidden === intact) flipButton.hidden = !intact;
+    if (!intact) return;
+    projected.setFromMatrixPosition(toppings.topper.six.matrixWorld).project(camera);
+    const x = (1 + projected.x) * canvasSize.x / 2;
+    const y = (1 - projected.y) * canvasSize.y / 2;
+    flipButton.style.width = pixels * .31 + 'px';
+    flipButton.style.height = pixels * .42 + 'px';
+    flipButton.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  }
+
   const bites = createBites({
-    cake, camera, canvasSize, sponge, relief, start, end, bevel, makeWedge, tiers: [top, base], requestDraw,
+    cake, camera, canvasSize, sponge, relief, start, end, bevel, makeWedge, tiers: [top, base], requestDraw, flipButton,
     button: stage.querySelector<HTMLButtonElement>('.cake-hit')!,
   });
   const key = new DirectionalLight(0xfff3ea, 2.2);
@@ -284,7 +305,10 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     const strength = charge * (.3 + .7 * charge) * (1 - MathUtils.smoothstep(charge, .91, 1));
     cake.rotation.z = tilt - Math.sin(phase * .8) * strength * .029;
     const lifting = separateTiers(charge, frameMs);
-    const flying = bites.draw(progress * burstDuration <= layers[0].delay, now);
+    const fracture = progress * burstDuration / layers[0].delay;
+    const flipping = toppings.topper.animate(now, fracture);
+    if (flipping) renderer.shadowMap.needsUpdate = true;
+    const flying = bites.draw(fracture <= 1, now);
     lightGlaze(charge, assembly, now);
     const wind = ribbon.draw(phaseTime, charge, progress, assembly);
     cake.visible = progress < 1 || assembly > 0;
@@ -321,7 +345,8 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
     if (assembly > 0) assemble(assembly);
     else if (cake.visible) drawCake(progress);
     renderer.render(scene, camera);
-    return flying || wind || lifting;
+    placeFlipButton(fracture < 1, pixels);
+    return flying || wind || lifting || flipping;
   }
 
   function assemble(progress: number) {
@@ -394,6 +419,8 @@ export function createCake(stage: HTMLElement, viewportBox: HTMLElement, request
   return {
     draw, resize, prepareBurst,
     dispose() {
+      flipButton.hidden = true;
+      flipButton.removeEventListener('click', flip);
       ribbon.dispose();
       sparkles.dispose();
       bites.dispose();

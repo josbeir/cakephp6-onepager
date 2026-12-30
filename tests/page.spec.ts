@@ -357,6 +357,48 @@ test.describe('hero cake interactions', () => {
     await expect.poll(aspect).toBeCloseTo(844 / 390, 2);
   });
 
+  test('flipping the six shows a nine and resets without taking a bite', async ({page}) => {
+    await page.addInitScript(preserveScene);
+    await page.clock.install();
+    await page.goto('/');
+    test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'Requires WebGL 2');
+    const flip = page.getByRole('button', {name: 'Flip the 6 on the cake'});
+    const canvas = page.locator('.webgl canvas');
+    await expect(flip).toBeVisible();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));
+    const rect = (await flip.boundingBox())!;
+    // The light-coloured stem is on the lower left of a 6 and upper right of a 9.
+    const stem = () => canvas.evaluate((el: HTMLCanvasElement, box) => {
+      const gl = el.getContext('webgl2')!;
+      function creamAt(x: number, y: number) {
+        const px = Math.floor((box.x + box.width * x) * el.width / el.clientWidth);
+        const py = el.height - 1 - Math.floor((box.y + box.height * y) * el.height / el.clientHeight);
+        const pixel = new Uint8Array(4);
+        gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return pixel[1] > 125;
+      }
+      return {lowerLeft: creamAt(.15, .7), upperRight: creamAt(.86, .3)};
+    }, rect);
+    const six = {lowerLeft: true, upperRight: false};
+    const nine = {lowerLeft: false, upperRight: true};
+    expect(await stem()).toEqual(six);
+    await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.clock.fastForward(600);
+    expect(await stem()).toEqual(nine);
+    await page.clock.fastForward(1300);
+    expect(await stem()).toEqual(six);
+    await flip.press('Enter');
+    await page.clock.fastForward(600);
+    expect(await stem()).toEqual(nine);
+    await expect(page.locator('#cake-message')).toHaveText('We saved you a slice.');
+    await page.locator('#whats-new').evaluate(el => el.scrollIntoView({behavior: 'instant'}));
+    await page.clock.runFor(64);
+    await expect(flip).toBeHidden();
+    await page.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
+    await page.clock.runFor(64);
+    expect(await stem()).toEqual(six);
+  });
+
   test('a tap leaves a bite until the cake explodes', async ({page}) => {
     await page.addInitScript(preserveScene);
     await page.goto('/');
